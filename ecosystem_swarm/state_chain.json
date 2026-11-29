@@ -1,23 +1,5 @@
 [
   {
-    "index": 13,
-    "timestamp": "2026-10-13T05:29:21.178867Z",
-    "prev_hash": "27ed07f7c3c69ee11abfc414cac2575aa9d4c29c14bcaee924a6921ed5f34c62",
-    "hash": "fb125af28294ae34186ecbb779198f3413edf3832dcdd9caa772c249d35d029e",
-    "event": "BLOG_DRAFT_PUBLISHED",
-    "actor": "ScoutAgent",
-    "payload_summary": "github-activity-2026-10-13.md"
-  },
-  {
-    "index": 14,
-    "timestamp": "2026-10-13T05:29:42.261532Z",
-    "prev_hash": "fb125af28294ae34186ecbb779198f3413edf3832dcdd9caa772c249d35d029e",
-    "hash": "5ffd9dcc548165882638c39214fed4e93c739222aedf777acc25e6f300a69bdb",
-    "event": "DAILY_SWARM_CONSENSUS",
-    "actor": "SwarmCouncil",
-    "payload_summary": "2026-10-13"
-  },
-  {
     "index": 15,
     "timestamp": "2026-10-14T03:32:37.006283Z",
     "prev_hash": "5ffd9dcc548165882638c39214fed4e93c739222aedf777acc25e6f300a69bdb",
@@ -898,5 +880,23 @@
     "event": "DAILY_SWARM_CONSENSUS",
     "actor": "SwarmCouncil",
     "payload_summary": "2026-11-28"
+  },
+  {
+    "index": 113,
+    "timestamp": "2026-11-29T05:37:58.666779Z",
+    "prev_hash": "459f8a98518f1f7e246078cec4a594213e061ed50fe078c8692b1f09462f1082",
+    "hash": "7c82bce9ef63c220bf62472d9c97e816b622b1493e9abae38a3faacde4645f4b",
+    "event": "BLOG_DRAFT_PUBLISHED",
+    "actor": "ScoutAgent",
+    "payload_summary": "github-activity-2026-11-29.md"
+  },
+  {
+    "index": 114,
+    "timestamp": "2026-11-29T05:38:11.885007Z",
+    "prev_hash": "7c82bce9ef63c220bf62472d9c97e816b622b1493e9abae38a3faacde4645f4b",
+    "hash": "207416705216a0d74e8bc5fe4d48f9f3026f203718566d61e1cb5470400ea807",
+    "event": "DAILY_SWARM_CONSENSUS",
+    "actor": "SwarmCouncil",
+    "payload_summary": "2026-11-29"
   }
 ]
