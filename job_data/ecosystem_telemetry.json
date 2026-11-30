@@ -1,8 +1,9 @@
 {
-  "last_updated": "2026-11-29T05:37:50.850360",
-  "commit_history": 1279,
+  "last_updated": "2026-11-30T06:10:52.832659",
+  "commit_history": 1281,
   "counted_commit_shas": [
-    "139502c",
+    "443da0a",
+    "2c64490",
     "ff36d4f",
     "fd1874a",
     "fcb2a99",
@@ -134,6 +135,7 @@
     "1478dfe",
     "14403ac",
     "13f1e4f",
+    "139502c",
     "12a1115",
     "100c28e",
     "0fa2bb1",
@@ -173,26 +175,35 @@
     "SaaS"
   ],
   "recent_activity": [
-    "[kprsnt2/kprsnt.in] commit 139502c: \ud83e\udd16 Auto-update: Swarm Memory, Daily Views & Telemetry | Files (431): .cursor/rules/ponytail.mdc, .dockerignore, .editorconfig, .env.example, .github/CODEOWNERS, .github/ISSUE_TEMPLATE/bug_report.yml, .github/ISSUE_TEMPLATE/config.yml, .github/ISSUE_TEMPLATE/feature_request.yml"
+    "[kprsnt2/bdaynanu] ccr-65bf68f8-xj9u2e: Open the next birthday by default; /nanu and /boochi links; Cute Boochi | Files (6): App.tsx, README.md, components/KidSwitcher.tsx, config/kids.ts, utils/route.ts, vercel.json (+32/-56)\n    Commit Details: - Remove the name buttons: the home page always shows whoever's\n  birthday is next\n- /nanu and /boochi (also #nanu, any case) always open that kid's page\n- vercel.json rewrites every path to index.html so those links work\n- Boochi's title is now \"Cute Boochi\"\n\nCo-Authored-By: Claude Opus 5.5 <norepl",
+    "[kprsnt2/bdaynanu] PR merged: ",
+    "[kprsnt2/bdaynanu] PR opened: ",
+    "[kprsnt2/bdaynanu] PR merged: ",
+    "[kprsnt2/bdaynanu] PR opened: ",
+    "[kprsnt2/bdaynanu] PR merged: ",
+    "[kprsnt2/bdaynanu] PR opened: ",
+    "[kprsnt2/bdaynanu] PR merged: ",
+    "[kprsnt2/bdaynanu] PR opened: ",
+    "[kprsnt2/bdaynanu] PR merged: "
   ],
-  "daily_commits_count": 1,
+  "daily_commits_count": 2,
   "commit_timeline_7d": {
     "labels": [
-      "Mon",
       "Tue",
       "Wed",
       "Thu",
       "Fri",
       "Sat",
-      "Sun"
+      "Sun",
+      "Mon"
     ],
     "commits": [
-      0,
       0,
       0,
       5,
       0,
       0,
+      1,
       0
     ],
     "pipelines": [

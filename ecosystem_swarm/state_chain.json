@@ -1,32 +1,5 @@
 [
   {
-    "index": 15,
-    "timestamp": "2026-10-14T03:32:37.006283Z",
-    "prev_hash": "5ffd9dcc548165882638c39214fed4e93c739222aedf777acc25e6f300a69bdb",
-    "hash": "df0cbae8eb2dd1b8d0e459454b285228bf7578b419ac0f5fb391bf22b2f9a507",
-    "event": "BLOG_DRAFT_PUBLISHED",
-    "actor": "ScoutAgent",
-    "payload_summary": "github-activity-2026-10-14.md"
-  },
-  {
-    "index": 16,
-    "timestamp": "2026-10-14T03:32:52.386621Z",
-    "prev_hash": "df0cbae8eb2dd1b8d0e459454b285228bf7578b419ac0f5fb391bf22b2f9a507",
-    "hash": "a4bf4d620096d91ac52bc29eb3a3e6703f58d5c6d15c11e08bd3c6932ada7778",
-    "event": "DAILY_SWARM_CONSENSUS",
-    "actor": "SwarmCouncil",
-    "payload_summary": "2026-10-14"
-  },
-  {
-    "index": 17,
-    "timestamp": "2026-10-15T03:12:20.934301Z",
-    "prev_hash": "a4bf4d620096d91ac52bc29eb3a3e6703f58d5c6d15c11e08bd3c6932ada7778",
-    "hash": "d0fe4d6d89a82c8a228357cd4fbcd211cd6e7ab1ad6c97ddacc09ffd87e4c83f",
-    "event": "BLOG_DRAFT_PUBLISHED",
-    "actor": "ScoutAgent",
-    "payload_summary": "github-activity-2026-10-15.md"
-  },
-  {
     "index": 18,
     "timestamp": "2026-10-15T03:12:37.523197Z",
     "prev_hash": "d0fe4d6d89a82c8a228357cd4fbcd211cd6e7ab1ad6c97ddacc09ffd87e4c83f",
@@ -898,5 +871,32 @@
     "event": "DAILY_SWARM_CONSENSUS",
     "actor": "SwarmCouncil",
     "payload_summary": "2026-11-29"
+  },
+  {
+    "index": 115,
+    "timestamp": "2026-11-30T06:11:01.825736Z",
+    "prev_hash": "207416705216a0d74e8bc5fe4d48f9f3026f203718566d61e1cb5470400ea807",
+    "hash": "ca2042e7556ab0f77330110763eb7a8c80e9866f5d0e727a5cf2eb408c698bf7",
+    "event": "BLOG_DRAFT_PUBLISHED",
+    "actor": "ScoutAgent",
+    "payload_summary": "github-activity-2026-11-30.md"
+  },
+  {
+    "index": 116,
+    "timestamp": "2026-11-30T06:11:13.229754Z",
+    "prev_hash": "ca2042e7556ab0f77330110763eb7a8c80e9866f5d0e727a5cf2eb408c698bf7",
+    "hash": "d269aab06026abfbb365d71ca7261d7366376f2df58ddbac1bec5860c7c072e0",
+    "event": "DAILY_SWARM_CONSENSUS",
+    "actor": "SwarmCouncil",
+    "payload_summary": "2026-11-30"
+  },
+  {
+    "index": 117,
+    "timestamp": "2026-11-30T06:11:16.777173Z",
+    "prev_hash": "d269aab06026abfbb365d71ca7261d7366376f2df58ddbac1bec5860c7c072e0",
+    "hash": "593694438832179bdf7148e37e4812baf83c2a9efca5fa1f69ffafc129d7a9f2",
+    "event": "WEEKLY_COUNCIL_MEETING",
+    "actor": "AlignmentCouncil",
+    "payload_summary": "2026-W49"
   }
 ]
