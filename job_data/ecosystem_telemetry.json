@@ -1,9 +1,12 @@
 {
-  "last_updated": "2026-11-30T06:10:52.832659",
-  "commit_history": 1281,
+  "last_updated": "2026-12-01T14:16:48.980800",
+  "commit_history": 1286,
   "counted_commit_shas": [
-    "443da0a",
-    "2c64490",
+    "6668f0f",
+    "f03ece2",
+    "f3c57bc",
+    "5af7dab",
+    "17d1b8c",
     "ff36d4f",
     "fd1874a",
     "fcb2a99",
@@ -98,6 +101,7 @@
     "4d131f7",
     "48ad275",
     "47d9717",
+    "443da0a",
     "4421325",
     "42336a7",
     "41f3bc5",
@@ -115,6 +119,7 @@
     "30ffc5c",
     "2f84041",
     "2eea50b",
+    "2c64490",
     "2c5a452",
     "2a7c858",
     "28fabb3",
@@ -150,7 +155,7 @@
   ],
   "repo_counts": 100,
   "language_breakdown": {
-    "TypeScript": 23,
+    "TypeScript": 24,
     "Python": 19,
     "JavaScript": 18,
     "HTML": 15,
@@ -175,36 +180,36 @@
     "SaaS"
   ],
   "recent_activity": [
-    "[kprsnt2/bdaynanu] ccr-65bf68f8-xj9u2e: Open the next birthday by default; /nanu and /boochi links; Cute Boochi | Files (6): App.tsx, README.md, components/KidSwitcher.tsx, config/kids.ts, utils/route.ts, vercel.json (+32/-56)\n    Commit Details: - Remove the name buttons: the home page always shows whoever's\n  birthday is next\n- /nanu and /boochi (also #nanu, any case) always open that kid's page\n- vercel.json rewrites every path to index.html so those links work\n- Boochi's title is now \"Cute Boochi\"\n\nCo-Authored-By: Claude Opus 5.5 <norepl",
-    "[kprsnt2/bdaynanu] PR merged: ",
-    "[kprsnt2/bdaynanu] PR opened: ",
-    "[kprsnt2/bdaynanu] PR merged: ",
-    "[kprsnt2/bdaynanu] PR opened: ",
-    "[kprsnt2/bdaynanu] PR merged: ",
-    "[kprsnt2/bdaynanu] PR opened: ",
-    "[kprsnt2/bdaynanu] PR merged: ",
-    "[kprsnt2/bdaynanu] PR opened: ",
-    "[kprsnt2/bdaynanu] PR merged: "
+    "[kprsnt2/bday-bash] ccr-de0dee18-knkoy8: Lock the mystery present and the birthday stories until the birthday | Files (5): App.tsx, README.md, components/BirthdayWizard.tsx, components/MysteryGift.tsx, components/NotYet.tsx (+113/-35)\n    Commit Details: The \ud83c\udf81 present opened on any day, and every story is set on the birthday\nitself (\"Wake up, Mia! It's your birthday!\"). Before the day both now\nshow locked, like the treasure chest: a tap wiggles them and says \"Not\nyet!\" with the sleeps left. They open on the birthday (or in a grown-up's\npreview).\n\nCo",
+    "[kprsnt2/bday-bash] ccr-de0dee18-knkoy8: Never listen from the background, even if the app was hidden mid-prompt | Files (3): CLAUDE.md, README.md, hooks/useBlowDetector.ts (+9/-4)\n    Commit Details: If the app went into the background (or the screen locked) while the\nmicrophone permission prompt was open, listening would start once the\nprompt resolved. Now the microphone is released straight away in that\ncase. CLAUDE.md records the microphone rule as mandatory: only a tap on\n\"Blow for real!\" sw",
+    "[kprsnt2/bday-bash] Created branch: ccr-de0dee18-knkoy8",
+    "[kprsnt2/bday-bash] main: Merge pull request #2 from kprsnt2/release-cleanup | Files (2): .github/workflows/build.yml, README.md (+9/-4)\n    Commit Details: Publish only the app packages; use bday-bash.kprsnt.in",
+    "[kprsnt2/bday-bash] PR merged: ",
+    "[kprsnt2/bday-bash] PR opened: ",
+    "[kprsnt2/bday-bash] PR merged: ",
+    "[kprsnt2/bday-bash] PR opened: ",
+    "[kprsnt2/bday-bash] PR merged: ",
+    "[kprsnt2/bday-bash] PR opened: "
   ],
-  "daily_commits_count": 2,
+  "daily_commits_count": 5,
   "commit_timeline_7d": {
     "labels": [
-      "Tue",
       "Wed",
       "Thu",
       "Fri",
       "Sat",
       "Sun",
-      "Mon"
+      "Mon",
+      "Tue"
     ],
     "commits": [
-      0,
       0,
       5,
       0,
       0,
+      5,
       1,
-      0
+      3
     ],
     "pipelines": [
       1,
