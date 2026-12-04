@@ -48,6 +48,20 @@ jobs:
           GROQ_API_KEY: ""
         run: pytest -q
 
+  email-worker:
+    # The Cloudflare email worker is deployed separately (wrangler), but its
+    # node:test suite lives here and needs no npm install.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Email worker tests
+        run: node --test cloudflare/email-worker/worker.test.mjs
+
   container:
     # Builds the exact image Cloud Run runs and boots it, so a broken
     # Dockerfile, a .dockerignore rule that drops a data dir, or an import

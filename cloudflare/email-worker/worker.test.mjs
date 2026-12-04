@@ -1,4 +1,4 @@
-// Tests for the email worker. Run:  node --test cloudflare/email-worker/
+// Tests for the email worker. Run:  node --test cloudflare/email-worker/worker.test.mjs  (CI runs this too)
 // Node has no "cloudflare:email" module, so the worker is loaded with that import swapped for a stub.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
@@ -102,6 +102,26 @@ test("follow-up email sends the thread as context and tells the bot it is email"
   assert.equal(owner.length, 1);
   assert.equal(header(owner[0].raw, "Reply-To"), "jane@example.com");
   assert.match(decodeBody(owner[0].raw), /----- Their message -----\nWhich one used Kafka\?\n/);
+});
+
+test("a long reply keeps the sender's whole question; the quoted thread gives way", async () => {
+  // The API keeps only the first 4000 characters of a message, so the question must fit in them.
+  const thread = "> We talked about the Data Analyst role and your SQL work.\n".repeat(60);
+  for (const len of [50, 3000, 3600, 3650, 3700]) {
+    const question = "Please see the job description: " + "x".repeat(len - 40) + " THE END";
+    const { env, calls } = envWith("ok");
+    const { message } = incoming({ body: `${question}\n\nOn Mon, 1 Dec 2026, Rash Agent <interview@kprsnt.in> wrote:\n${thread}` });
+    await W.default.email(message, env, {});
+    const sentMsg = calls[0].body.message;
+    assert.ok(sentMsg.length <= 4000, `${len}: ${sentMsg.length} chars would be cut by the API`);
+    assert.ok(sentMsg.endsWith(question), `${len}: the question must arrive whole`);
+  }
+});
+
+test("thread context keeps its newest part when it has to be shortened", () => {
+  const msg = W.botMessage("chat@kprsnt.in", "And the second one?", "old ".repeat(2000) + "NEWEST LINE");
+  assert.ok(msg.length <= 4000);
+  assert.match(msg, /for context only:\n…[old ]+NEWEST LINE\n\nThe sender's new message:\nAnd the second one\?$/);
 });
 
 test("API failure text is never mailed as an answer", async () => {

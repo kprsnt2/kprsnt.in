@@ -1,6 +1,7 @@
 /**
  * RashBot Chat Widget for kprsnt.in
- * Floating AI chatbot powered by Gemini + RAG retrieval
+ * Floating AI chatbot backed by /api/chat_agent (Gemini, grounded on the
+ * portfolio knowledge base).
  */
 (function () {
     'use strict';
@@ -33,9 +34,7 @@
                 </div>
             </div>
             <div class="chat-messages" id="chat-messages">
-                <div class="chat-msg bot">
-                    Hey! I'm RashBot — Prashanth's AI assistant. Ask me anything about his projects, skills, or experience. 🚀
-                </div>
+                <div class="chat-msg bot">Hey! I'm RashBot — Prashanth's AI assistant. Ask me anything about his projects, skills, or experience. 🚀</div>
             </div>
             <div class="chat-suggestions" id="chat-suggestions">
                 ${SUGGESTIONS.map(s => `<div class="chat-suggestion-pill" onclick="window._chatWidget.askSuggestion('${s}')">${s}</div>`).join('')}
@@ -126,44 +125,34 @@
         document.getElementById('chat-send').disabled = true;
         showTyping();
 
-        // Build conversation history (last 4 exchanges)
-        history.push({ role: 'user', content: query });
-        const recentHistory = history.slice(-8);
-
         try {
             const response = await fetch('/api/chat_agent', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    message: query,
-                    history: recentHistory,
-                    send_email: false
-                })
+                // The question goes in `message` only; `history` holds the
+                // earlier turns (last 4 exchanges). Sending it in both made the
+                // model read every question twice.
+                body: JSON.stringify({ message: query, history: history.slice(-8) })
             });
+            const data = await response.json().catch(() => ({}));
 
             hideTyping();
 
             if (!response.ok) {
-                addMessage('Connection error. Please try again.', false);
-                isLoading = false;
-                document.getElementById('chat-send').disabled = false;
-                document.getElementById('chat-input').focus();
-                return;
+                // e.g. 429 "Too many requests. Please wait 20s." is worth
+                // showing as it is; it is not a connection problem.
+                addMessage(data.error || 'Connection error. Please try again.', false);
+            } else {
+                const answer = String(data.response || '').trim();
+                // addMessage() sets textContent: the answer is model output and
+                // must never be parsed as HTML. CSS keeps its line breaks.
+                addMessage(answer || "Sorry, I couldn't generate a response.", false);
+                if (answer) {
+                    // Only answered turns become history, so a failed request
+                    // does not leave a dangling question in the next one.
+                    history.push({ role: 'user', content: query }, { role: 'assistant', content: answer });
+                }
             }
-
-            const data = await response.json();
-            const assistantMessage = data.response || "Sorry, I couldn't generate a response.";
-            
-            // Render the full message using innerHTML to preserve linebreaks
-            const messages = document.getElementById('chat-messages');
-            const msgObj = document.createElement('div');
-            msgObj.className = 'chat-msg bot';
-            msgObj.innerHTML = assistantMessage.replace(/\n/g, '<br>');
-            messages.appendChild(msgObj);
-            messages.scrollTop = messages.scrollHeight;
-
-            history.push({ role: 'assistant', content: assistantMessage });
-            
         } catch (err) {
             hideTyping();
             addMessage('Connection error. Please try again.', false);

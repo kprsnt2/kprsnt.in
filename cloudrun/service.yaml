@@ -75,6 +75,11 @@ spec:
           #     secretKeyRef:
           #       name: AGENT_VAULT_TOKEN
           #       key: latest
+          # - name: ORIGIN_VERIFY_SECRET     # README → Origin check
+          #   valueFrom:
+          #     secretKeyRef:
+          #       name: ORIGIN_VERIFY_SECRET
+          #       key: latest
           startupProbe:
             httpGet:
               path: /health

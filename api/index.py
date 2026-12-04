@@ -26,7 +26,6 @@ except ImportError:
 import logging
 import markdown
 import re
-import secrets
 try:
     from ai_config import call_llm, get_embedding, OPENAI_MODEL_PREMIUM
 except ImportError:
@@ -85,9 +84,17 @@ except ImportError:
         get_ai_response = None
 
 try:
-    from api.services.security import RateLimiter, get_client_ip, body_exceeds_limit
+    from api.services.security import (
+        RateLimiter, get_client_ip, body_exceeds_limit, clean_chat_history,
+        origin_verified, via_cloudflare, secret_equal,
+        MAX_CHAT_BODY_BYTES, MAX_MCP_BODY_BYTES,
+    )
 except ImportError:
-    from services.security import RateLimiter, get_client_ip, body_exceeds_limit
+    from services.security import (
+        RateLimiter, get_client_ip, body_exceeds_limit, clean_chat_history,
+        origin_verified, via_cloudflare, secret_equal,
+        MAX_CHAT_BODY_BYTES, MAX_MCP_BODY_BYTES,
+    )
 
 # Owner email notifications for chat questions (sent by the Cloudflare worker).
 try:
@@ -120,6 +127,13 @@ except ImportError:
 app = Flask(__name__, template_folder='../templates', static_folder='../static')
 application = app
 handler = app
+
+# Ceiling for every request body; the largest legitimate one is an MCP call,
+# capped at the same size. Larger Content-Length uploads get a 413 from any
+# route that reads the body. The per-route body_exceeds_limit() checks read
+# Content-Length, which a chunked upload does not send; Werkzeug stops reading
+# those at this size, so no route reads an unbounded body into memory.
+app.config['MAX_CONTENT_LENGTH'] = MAX_MCP_BODY_BYTES
 
 
 @app.context_processor
@@ -206,9 +220,11 @@ def _redirect_to_canonical_host():
     host = (request.host or '').split(':')[0].lower()
     # *.run.app only redirects when the request did NOT come through
     # Cloudflare: if Cloudflare is set to send the run.app Host header to
-    # reach the service, redirecting those requests would loop.
+    # reach the service, redirecting those requests would loop. Without
+    # ORIGIN_VERIFY_SECRET, "through Cloudflare" can only mean "has a CF-Ray
+    # header", which a direct caller can send too.
     off_canonical = (host == 'www.' + _CANONICAL_HOST or
-                     (host.endswith('.run.app') and 'CF-Ray' not in request.headers))
+                     (host.endswith('.run.app') and not via_cloudflare(request)))
     if not off_canonical:
         return None
     from flask import redirect
@@ -252,8 +268,7 @@ def _header_secret_ok(env_name, header_name):
     Fails closed: with the environment variable unset, nothing matches.
     """
     expected = os.environ.get(env_name, '').strip()
-    supplied = request.headers.get(header_name, '')
-    return bool(expected) and secrets.compare_digest(supplied, expected)
+    return secret_equal(request.headers.get(header_name, ''), expected)
 
 
 
@@ -1698,8 +1713,7 @@ def _vault_expected_token():
 
 
 def _vault_token_ok(token):
-    expected = _vault_expected_token()
-    return bool(expected) and secrets.compare_digest(str(token or ''), expected)
+    return secret_equal(token, _vault_expected_token())
 
 
 def _vault_md(text):
@@ -1788,9 +1802,18 @@ def robots_txt():
 
 @app.route('/health')
 def health():
-    """Liveness probe for the host platform and the keep-alive cron."""
+    """Liveness probe for the host platform and the keep-alive cron.
+
+    origin_check shows whether this request proved it came through Cloudflare
+    ("verified" / "unverified"), or "off" while ORIGIN_VERIFY_SECRET is unset.
+    Fetch https://kprsnt.in/health after setting up the check: it must say
+    "verified".
+    """
     from datetime import datetime, timezone
-    return jsonify({'status': 'ok', 'time': datetime.now(timezone.utc).isoformat()})
+    verified = origin_verified(request)
+    origin_check = 'off' if verified is None else ('verified' if verified else 'unverified')
+    return jsonify({'status': 'ok', 'time': datetime.now(timezone.utc).isoformat(),
+                    'origin_check': origin_check})
 
 
 def _rss_pubdate(date_str):
@@ -1956,6 +1979,8 @@ def ai_insight():
 @app.route('/api/chat', methods=['POST'])
 def api_chat():
     """RAG chat endpoint — retrieves relevant context and generates AI response."""
+    if body_exceeds_limit(request, MAX_CHAT_BODY_BYTES):
+        return jsonify({'error': 'Request body too large.'}), 413
     client_ip = get_client_ip(request)
     allowed, retry_after = _chat_limiter.check(client_ip)
     if not allowed:
@@ -1999,9 +2024,9 @@ def api_chat():
             context = get_chat_context()
 
         conv_history = ""
-        for msg in history[-6:]:
-            role = "User" if msg.get("role") == "user" else "Assistant"
-            conv_history += f"\n{role}: {msg.get('content', '')}"
+        for msg in clean_chat_history(history, query)[-6:]:
+            role = "User" if msg["role"] == "user" else "Assistant"
+            conv_history += f"\n{role}: {msg['content']}"
 
         prompt = f"""You are a portfolio assistant on Prashanth Kumar Kadasi's website (kprsnt.in).
 You ONLY answer questions about Prashanth's projects, skills, experience, education, and background.
@@ -2405,6 +2430,11 @@ def api_interview():
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res, 200
 
+    if body_exceeds_limit(request, MAX_CHAT_BODY_BYTES):
+        res = jsonify({"error": "Request body too large."})
+        res.headers['Access-Control-Allow-Origin'] = '*'
+        return res, 413
+
     client_ip = get_client_ip(request)
     allowed, retry_after = _bot_limiter.check(f"interview:{client_ip}")
     if not allowed:
@@ -2468,6 +2498,11 @@ def api_chat_agent():
         })
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res, 200
+
+    if body_exceeds_limit(request, MAX_CHAT_BODY_BYTES):
+        res = jsonify({"error": "Request body too large."})
+        res.headers['Access-Control-Allow-Origin'] = '*'
+        return res, 413
 
     client_ip = get_client_ip(request)
     allowed, retry_after = _bot_limiter.check(f"chat:{client_ip}")

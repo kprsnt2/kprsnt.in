@@ -474,6 +474,19 @@ function copyCode(btn) {
     });
 }
 
+function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// Colour a JSON response. The text is escaped first: the answers are model
+// output, and markup in them must show as text, not run as HTML.
+function highlightJson(d) {
+    return escHtml(JSON.stringify(d, null, 2))
+        .replace(/"([^"]+)":/g,'"<span style="color:#7dd3fc">$1</span>":')
+        .replace(/: "([^"]*)"/g,': "<span style="color:#86efac">$1</span>"')
+        .replace(/: (true|false)/g,': <span style="color:#fde047">$1</span>');
+}
+
 async function testChatApi() {
     const input = document.getElementById('chat-test-input').value || "Hello!";
     const box = document.getElementById('chat-test-response');
@@ -485,8 +498,8 @@ async function testChatApi() {
         const r = await fetch('/api/chat_agent', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:input}) });
         if (!r.ok) { box.innerHTML = `<span style="color:#f87171">✗ HTTP ${r.status}</span>`; return; }
         const d = await r.json();
-        box.innerHTML = JSON.stringify(d,null,2).replace(/"([^"]+)":/g,'"<span style="color:#7dd3fc">$1</span>":').replace(/: "([^"]*)"/g,': "<span style="color:#86efac">$1</span>"').replace(/: (true|false)/g,': <span style="color:#fde047">$1</span>');
-    } catch(e) { box.innerHTML = `<span style="color:#f87171">✗ ${e.message}</span>`; }
+        box.innerHTML = highlightJson(d);
+    } catch(e) { box.innerHTML = `<span style="color:#f87171">✗ ${escHtml(e.message)}</span>`; }
     finally { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i>'; }
 }
 
@@ -501,8 +514,8 @@ async function testInterviewApi() {
         const r = await fetch('/api/interview', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:input}) });
         if (!r.ok) { box.innerHTML = `<span style="color:#f87171">✗ HTTP ${r.status}</span>`; return; }
         const d = await r.json();
-        box.innerHTML = JSON.stringify(d,null,2).replace(/"([^"]+)":/g,'"<span style="color:#7dd3fc">$1</span>":').replace(/: "([^"]*)"/g,': "<span style="color:#86efac">$1</span>"').replace(/: (true|false)/g,': <span style="color:#fde047">$1</span>');
-    } catch(e) { box.innerHTML = `<span style="color:#f87171">✗ ${e.message}</span>`; }
+        box.innerHTML = highlightJson(d);
+    } catch(e) { box.innerHTML = `<span style="color:#f87171">✗ ${escHtml(e.message)}</span>`; }
     finally { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i>'; }
 }
 </script>

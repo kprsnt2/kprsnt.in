@@ -139,6 +139,11 @@ ${answer}
   },
 };
 
+// The bot API keeps the first 4000 characters of a message; stay under that with some slack.
+const BOT_MESSAGE_BUDGET = 3900;
+// Less earlier-thread text than this is not worth sending as context.
+const MIN_THREAD_CONTEXT = 200;
+
 /**
  * The text sent to the bot API. Neither endpoint keeps email threads, so earlier messages (the quoted part of
  * the email) go in as context; otherwise a follow-up like "and the second one?" gets a confused answer.
@@ -147,13 +152,19 @@ ${answer}
 export function botMessage(to, question, quoted = "") {
   const note = `[This message arrived by email at ${to}. Prashanth gets a copy and follows up personally where needed, ` +
     `so don't tell the sender to email him. Reply in plain text.]`;
+  const plain = `${note}\n\n${question}`;
   const context = stripFooter(quoted).trim();
-  if (!context) return `${note}\n\n${question}`;
-  const room = Math.max(0, 3900 - note.length - question.length - 80);
+  if (!context) return plain;
+  const intro = "\n\nEarlier messages in this email thread, for context only:\n";
+  const outro = "\n\nThe sender's new message:\n";
+  // What is left for the thread once everything else fits in the budget (-1 for the "…").
+  const room = BOT_MESSAGE_BUDGET - note.length - intro.length - outro.length - question.length - 1;
+  // A long new message leaves little or no room: then send it without the thread. (The old code
+  // took context.slice(-room) with room 0, and slice(-0) is the WHOLE thread; the API then cut the
+  // message at 4000 characters, which dropped the end of the sender's new question instead.)
+  if (room < MIN_THREAD_CONTEXT) return plain;
   const ctx = context.length > room ? "…" + context.slice(-room) : context;
-  return ctx
-    ? `${note}\n\nEarlier messages in this email thread, for context only:\n${ctx}\n\nThe sender's new message:\n${question}`
-    : `${note}\n\n${question}`;
+  return `${note}${intro}${ctx}${outro}${question}`;
 }
 
 const stripFooter = (s) => {

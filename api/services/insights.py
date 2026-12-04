@@ -2,6 +2,7 @@
 Services for generating narrative insights from job data.
 Extracted from index.py for maintainability.
 """
+import html
 import re
 
 
@@ -55,6 +56,8 @@ def generate_jobs_insight(all_jobs, daily_snapshots, grade_counts, dimension_avg
         elif delta < 0:
             parts.append(f"📉 {delta} fewer jobs vs previous run.")
 
-    result = " ".join(parts)
+    # The template renders this with |safe, and job titles and company names
+    # are scraped from job boards: escape everything, then add the <strong>s.
+    result = html.escape(" ".join(parts), quote=False)
     result = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', result)
     return result

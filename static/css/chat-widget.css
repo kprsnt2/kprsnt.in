@@ -117,6 +117,9 @@
     border-radius: 14px;
     font-size: 0.85rem;
     line-height: 1.5;
+    /* Messages are set as text, not HTML: keep the answer's line breaks. */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     animation: msg-in 0.3s ease;
 }
 @keyframes msg-in {

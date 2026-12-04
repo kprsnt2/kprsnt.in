@@ -83,6 +83,7 @@ See `.env.example`. The important ones:
 | `GROQ_API_KEY` | Optional last-resort LLM |
 | `CHAT_NOTIFY_URL` / `CHAT_NOTIFY_SECRET` | Email the owner every website chat question (via the Cloudflare worker's `/notify`). Unset = off |
 | `PRIVATE_API_TOKEN` | `X-Private-Token` header for `/api/jobs/data`. Unset = that route 404s |
+| `ORIGIN_VERIFY_SECRET` | Must match the `X-Origin-Verify` header Cloudflare adds (see *Origin check*). Unset = check off |
 | `RESUME_PHONE` | Local only: phone number to print when building the resume PDF |
 | `TAVILY_API_KEY`, `GITHUB_TOKEN` | Used by pipeline scripts / Actions |
 
@@ -91,10 +92,11 @@ See `.env.example`. The important ones:
 ```bash
 pytest -q
 ruff check api scripts tests --select E9,F63,F7,F82,F
+node --test cloudflare/email-worker/worker.test.mjs   # email worker (Node 20+)
 ```
 
-CI (`.github/workflows/ci.yml`) runs both on every push and pull request, and
-also builds and boots the Docker image.
+CI (`.github/workflows/ci.yml`) runs all three on every push and pull request,
+and also builds and boots the Docker image.
 
 ## Deployment (Google Cloud Run)
 
@@ -139,6 +141,7 @@ Registry** — the source-repository deploy uses both.
 | --- | --- |
 | `GEMINI_API_KEY` | your Google AI Studio key (required) |
 | `OPENAI_API_KEY` / `NVIDIA_API_KEY` / `GROQ_API_KEY` | optional fallbacks: add each to the deploy's `--set-secrets` too |
+| `ORIGIN_VERIFY_SECRET` | recommended: see *Origin check* below |
 | `AGENT_VAULT_TOKEN` | optional (private vault) |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | optional (AILearn sync) |
 
@@ -221,11 +224,13 @@ gcloud artifacts repositories create kprsnt     --repository-format=docker --loc
 
 # 1. secrets (Secret Manager — the app reads them from os.environ)
 printf '%s' "$GEMINI_KEY" | gcloud secrets create GEMINI_API_KEY --data-file=-
+# origin check (README → Origin check; the same value goes in the Cloudflare rule):
+printf '%s' "$ORIGIN_SECRET" | gcloud secrets create ORIGIN_VERIFY_SECRET --data-file=-
 # optional fallbacks (then add them to --set-secrets below):
 # printf '%s' "$OPENAI_KEY" | gcloud secrets create OPENAI_API_KEY --data-file=-
 
 # 2. build + deploy straight from the repo (Cloud Build uses ./Dockerfile)
-gcloud run deploy kprsnt-in   --source .   --region europe-west1   --allow-unauthenticated   --port 8080   --cpu 1 --memory 1Gi   --concurrency 8 --timeout 300   --min-instances 0 --max-instances 3   --set-env-vars "AI_LLM_TIMEOUT=20,CHAT_NOTIFY_URL=https://kprsnt-email-bot.<you>.workers.dev/notify"   --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest,CHAT_NOTIFY_SECRET=CHAT_NOTIFY_SECRET:latest"
+gcloud run deploy kprsnt-in   --source .   --region europe-west1   --allow-unauthenticated   --port 8080   --cpu 1 --memory 1Gi   --concurrency 8 --timeout 300   --min-instances 0 --max-instances 3   --set-env-vars "AI_LLM_TIMEOUT=20,CHAT_NOTIFY_URL=https://kprsnt-email-bot.<you>.workers.dev/notify"   --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest,CHAT_NOTIFY_SECRET=CHAT_NOTIFY_SECRET:latest,ORIGIN_VERIFY_SECRET=ORIGIN_VERIFY_SECRET:latest"
 
 # 3. check it
 curl "$(gcloud run services describe kprsnt-in --region europe-west1 --format 'value(status.url)')/health"
@@ -249,6 +254,42 @@ the `image:` line and run
    *(Alternative: `gcloud beta run domain-mappings create --service kprsnt-in
    --domain kprsnt.in --region europe-west1` and set that DNS record to
    `ghs.googlehosted.com`, which needs the Cloudflare proxy off.)*
+4. Set up the origin check below. Either way, Google also serves the app
+   without Cloudflare: through a domain mapping anyone can connect to
+   Google's front end with `Host: kprsnt.in` (that is how kprsnt.in is set up
+   today).
+
+### Origin check (only Cloudflare may set the client's IP)
+
+The rate limits on the AI endpoints key on the visitor's IP, which Cloudflare
+sends as `CF-Connecting-IP`. A request that goes to Google directly can send
+that header itself, with a new value each time, and so is never rate-limited.
+The fix: Cloudflare adds a secret header to every request it forwards, and
+the app trusts the Cloudflare headers only on requests that carry it. Until
+`ORIGIN_VERIFY_SECRET` is set, the app behaves as before.
+
+1. Make a secret, in your own terminal (keep it out of chats and commits):
+   `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+2. **Cloudflare** → the kprsnt.in zone → **Rules** → **Overview** →
+   **Create rule** → **Request Header Transform Rule**. Rule name
+   `Origin verify`; *If incoming requests match* **All incoming requests**;
+   *Then* **Set static**, header name `X-Origin-Verify`, value = the secret →
+   **Deploy**.
+3. **Google Cloud console** → **Secret Manager** → **Create secret**, name
+   `ORIGIN_VERIFY_SECRET`, secret value = the same string → **Create**.
+4. **Cloud Run** → `kprsnt-in` → **Edit & deploy new revision** →
+   **Variables & Secrets** → **Reference a secret**: name
+   `ORIGIN_VERIFY_SECRET`, secret `ORIGIN_VERIFY_SECRET`, version `latest`,
+   exposed as an environment variable (grant the access it asks for) →
+   **Deploy**.
+5. Check: `curl https://kprsnt.in/health` must show
+   `"origin_check": "verified"`. `"unverified"` means the two values differ
+   or the rule is not deployed. The site still works then, but visitors share
+   rate-limit buckets until it is fixed.
+
+To rotate the secret, change the Cloudflare rule's value, then add a new
+version of the secret and deploy a new revision. Visitors may share rate-limit
+buckets for the minute in between.
 
 ### Email (Cloudflare Email Routing + Email Worker)
 
@@ -287,7 +328,8 @@ Set it up once in Cloudflare (**your zone → Email → Email Routing**):
    `https://kprsnt-email-bot.<you>.workers.dev/notify` and the secret
    `CHAT_NOTIFY_SECRET` = the same string. For the deploy workflow, add the
    repository variable `CHAT_NOTIFY_URL` and create the `CHAT_NOTIFY_SECRET`
-   secret in Secret Manager (the workflow requires it).
+   and `ORIGIN_VERIFY_SECRET` secrets in Secret Manager (the workflow
+   requires both).
 4. **Routing rules → Custom addresses**: `interview@` and `chat@` → **Send to a
    Worker** → `kprsnt-email-bot`; `security@` → **Send to an email** → your
    inbox.
@@ -345,9 +387,11 @@ The workflow is manual by default. To get Vercel-style deploy-on-push:
   Social preview art lives in `static/og/` (regenerate with the headless-Chrome
   recipe in `scripts/og_card.html`).
 * **Canonical host:** requests to `www.kprsnt.in`, or straight to the
-  `*.run.app` URL (no `CF-Ray` header, i.e. not via Cloudflare), get a 308 to
-  `https://kprsnt.in` (`/health` is exempt). Override with the
-  `CANONICAL_HOST` env var; set it to empty to disable.
+  `*.run.app` URL (not via Cloudflare), get a 308 to `https://kprsnt.in`
+  (`/health` is exempt). "Via Cloudflare" means the request carries the
+  origin-check secret, or, while `ORIGIN_VERIFY_SECRET` is unset, just a
+  `CF-Ray` header (which anyone can send). Override with the `CANONICAL_HOST`
+  env var; set it to empty to disable.
 * **Cold starts:** the OpenAI SDK is imported lazily (first LLM call), which
   cuts app import time from ~0.7s to ~0.2s. Keep heavy SDK imports out of
   module top level.

@@ -18,6 +18,13 @@ Automated content updates (swarm memory, daily views, job data) are not listed.
 - `/favicon.ico` and a 192px PWA icon.
 - CI job that builds and boots the Docker image.
 - Health check after each Cloud Run deploy; deploys now run the tests first.
+- CI runs the email worker's tests; nothing ran them before.
+- Origin check: with `ORIGIN_VERIFY_SECRET` set, only requests carrying the
+  matching `X-Origin-Verify` header (added by a Cloudflare Transform Rule) may
+  set the client IP (`CF-Connecting-IP`) or skip the `*.run.app` redirect.
+  Through the Cloud Run domain mapping, anyone could reach the app without
+  Cloudflare and send those headers, so the AI endpoints' rate limits could
+  be skipped. `/health` reports the check as `origin_check`.
 
 ### Removed
 - The AI email auto-reply: the inbound-email webhook, the bots' "send resume"
@@ -40,3 +47,18 @@ Automated content updates (swarm memory, daily views, job data) are not listed.
 
 ### Fixed
 - The 512px PWA icon had its mark in the corner instead of centered.
+- Chat bots passed the client's `history` to the model as sent: a `system`
+  turn, image parts and any amount of text got through. History is now cut to
+  user/assistant text, at most 8 turns and 12,000 characters. The chat
+  endpoints refuse bodies over 128 KB, and every route has a 1 MB ceiling.
+- The chat widget sent each question twice (in `history` and as the message),
+  inserted answers as HTML, and showed "Connection error" when rate-limited.
+  It now sends each question once, shows answers as text and shows the
+  server's message, such as how long to wait.
+- The /docs API playground inserted answers as HTML.
+- Email worker: in a long reply (about 3,650+ characters) that quoted earlier
+  mail, the bot lost the end of the new question. The whole quoted thread was
+  sent and the API cut the message at 4,000 characters.
+- `/jobs/dashboard` escapes scraped job titles and company names in its summary.
+- `/api/jobs/data` and `/vault/<token>` returned 500 for a non-ASCII token
+  instead of 404.
