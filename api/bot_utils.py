@@ -14,6 +14,11 @@ try:
 except ImportError:
     from api.services.live_data import get_all_live_data
 
+try:
+    from api.services.security import clean_chat_history
+except ImportError:
+    from services.security import clean_chat_history
+
 
 def _load_skill(skill_name: str) -> str:
     """Load a skill.md file from api/skills/ directory."""
@@ -87,12 +92,8 @@ def get_ai_response(message: str, agent_type: str = "interview", history: List[D
     try:
         system_prompt = get_system_prompt(agent_type) + _CONTACT_NOTE
 
-        messages = []
-        for item in history or []:
-            role = item.get("role", "user")
-            if role == "model":
-                role = "assistant"
-            messages.append({"role": role, "content": item.get("content", item.get("parts", ""))})
+        # History is client-supplied: keep only bounded user/assistant text turns.
+        messages = clean_chat_history(history, message)
         messages.append({"role": "user", "content": message})
 
         response = call_llm_with_history(messages, system_prompt=system_prompt, temperature=0.7)

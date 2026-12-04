@@ -88,7 +88,7 @@ jobs:
             --max-instances 3 \
             --cpu-boost \
             --set-env-vars "AI_LLM_TIMEOUT=20,CHAT_NOTIFY_URL=${{ vars.CHAT_NOTIFY_URL }}" \
-            --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest,CHAT_NOTIFY_SECRET=CHAT_NOTIFY_SECRET:latest"
+            --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest,CHAT_NOTIFY_SECRET=CHAT_NOTIFY_SECRET:latest,ORIGIN_VERIFY_SECRET=ORIGIN_VERIFY_SECRET:latest"
 
       - name: Health-check the new revision
         run: |
