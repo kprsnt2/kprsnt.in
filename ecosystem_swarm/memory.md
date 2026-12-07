@@ -1,6 +1,6 @@
 # AI Eco Swarm: Living Memory Stream
 
-*Last Consolidated: 2026-12-06 | Protocol: MCP 2024-11-05 | Swarm Size: 10 Agents*
+*Last Consolidated: 2026-12-07 | Protocol: MCP 2024-11-05 | Swarm Size: 10 Agents*
 
 ---
 
@@ -70,9 +70,9 @@
 ---
 
 ## 🎯 Active Weekly Focus & Strategic Roadmap
-*(Updated via Weekly Swarm Alignment Council on 2026-11-30)*
+*(Updated via Weekly Swarm Alignment Council on 2026-12-07)*
 
-1. **Goal 1: Harden the Message Pipeline**: Continue validating email and conversational automation paths end-to-end. Prioritize sender fidelity, thread integrity, and graceful fallback behavior so agent communications remain reliable under real-world usage.
-2. **Goal 2: Normalize Telemetry Signals**: Tighten the consistency of telemetry, daily views, and memory stream outputs so weekly reviews can rely on cleaner, more comparable evidence. Focus on reducing noise while preserving high-value operational detail.
-3. **Goal 3: Expand User-Facing Polish**: Build on the `bdaynanu` UX improvement pattern by identifying other small-friction interactions that can be simplified without changing core routes or behavior. Favor low-risk refinements that improve clarity and default flows.
-4. **Goal 4: Reduce Maintenance Surface Area**: Audit the broad synchronization and scaffolding changes from this week to identify reusable patterns, redundant config, and opportunities for consolidation. The aim is to keep the ecosystem nimble while lowering long-term upkeep cost.
+1. **Goal 1: Separate Signal from Sync**: Reduce noise in the core repo by distinguishing durable product changes from generated swarm-memory refreshes. Introduce clearer artifact classification so engineering progress is easier to audit week over week.
+2. **Goal 2: Harden the MCP Edge**: Expand protocol-layer resilience with explicit fallback paths, stricter request validation, and clearer error reporting across Stdio, HTTP, and SSE transports. This should improve reliability under partial failure or traffic anomalies.
+3. **Goal 3: Improve Telemetry Fidelity**: Refine telemetry schemas and summaries so daily and weekly reports capture higher-value engineering signals, including repo-level deltas, failure modes, and deployment health. Aim for more actionable observability rather than broad status repetition.
+4. **Goal 4: Ship One User-Facing Increment**: Balance maintenance work with a visible product improvement in the host application. Prioritize a small, well-scoped enhancement that demonstrates the value of the swarm pipeline beyond synchronization and documentation upkeep.
