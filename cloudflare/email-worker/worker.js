@@ -1,5 +1,6 @@
 // kprsnt-email-bot: Cloudflare Email Worker
 //
+// Mail to security@kprsnt.in and bp@kprsnt.in is only forwarded to the owner.
 // Mail to interview@kprsnt.in / chat@kprsnt.in:
 //   1. the question is sent to the site's bot API (/api/interview, /api/chat_agent),
 //   2. the AI answer goes back to the sender as a threaded reply from the same address,
@@ -26,6 +27,11 @@ const ROUTES = {
   "interview@kprsnt.in": { path: "/api/interview", name: "Rash Agent (AI for Prashanth)" },
   "chat@kprsnt.in": { path: "/api/chat_agent", name: "RashBot (AI for Prashanth)" },
 };
+
+// Addresses that are only forwarded to the owner, never answered by the AI.
+// Any address without a route above is forwarded too; listing them here keeps
+// the intent visible and is what the tests check.
+export const FORWARD_ONLY = new Set(["security@kprsnt.in", "bp@kprsnt.in"]);
 
 const FOOTER =
   "\n\n--\nThis reply was written by an AI assistant that answers on Prashanth Kumar Kadasi's behalf. " +
@@ -100,7 +106,7 @@ ${answer}
     const messageId = message.headers.get("message-id") || "";
     const references = message.headers.get("references") || "";
 
-    if (!route || isAutomated(message, sender) || isAutomated(message, headerAddress(message.headers.get("from")))) {
+    if (FORWARD_ONLY.has(to) || !route || isAutomated(message, sender) || isAutomated(message, headerAddress(message.headers.get("from")))) {
       await message.forward(env.OWNER_EMAIL);
       return;
     }

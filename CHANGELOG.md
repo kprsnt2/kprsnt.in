@@ -8,6 +8,8 @@ Automated content updates (swarm memory, daily views, job data) are not listed.
 ## [Unreleased]
 
 ### Added
+- bp@kprsnt.in is forwarded to the owner by the email worker (no AI reply),
+  like security@kprsnt.in.
 - MCP write tool `send_message_to_prashanth`: a visitor's AI assistant can send
   a hiring enquiry, freelance request or feedback, which reaches the owner by
   email with Reply-To set to the visitor. Input is validated, and the tool is
