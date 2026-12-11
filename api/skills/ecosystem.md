@@ -79,7 +79,7 @@ graph TD
 * **Function**: Ensures that featured flagship projects (Solari Autonomous Platform, mSeat, BrandXY 20B Fine-Tuning, Drug Discovery GPT-20B, MyLocalCLI) and verified skill domains are accurately reflected across all UI selectors.
 
 ### 4. MCP Engineer Agent
-* **Role**: Maintains, hardens, and exposes live portfolio data, credentials, and telemetry as standard Model Context Protocol (MCP 2024-11-05 spec) tools, resources, and prompts.
+* **Role**: Maintains, hardens, and exposes live portfolio data, credentials, and telemetry as standard Model Context Protocol (MCP) tools, resources, and prompts, negotiating the spec version with each client (up to 2025-11-25).
 * **Custom Skill**: `All-in-One Model Context Protocol (MCP) Architecture`
 * **Output Target**: `api/ai_eco_mcp.py` & `/api/mcp`
 * **Protocol Interfaces**:

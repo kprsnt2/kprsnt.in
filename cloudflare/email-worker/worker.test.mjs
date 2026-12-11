@@ -151,3 +151,28 @@ test("/notify rejects null or non-object JSON with 400", async () => {
     assert.equal(res.status, 400, body);
   }
 });
+
+test("/notify contact request gets its own subject and Reply-To the visitor", async () => {
+  const { env, owner } = envWith("x");
+  env.NOTIFY_SECRET = "s3cret";
+  const body = JSON.stringify({ kind: "contact", source: "MCP contact request",
+    message: "Name: Jane\nEmail: jane@example.com\nTopic: hiring\n\nWe have an AI engineer role.",
+    answer: "Reply to this email to answer them.",
+    contact: { name: "Jane", email: "jane@example.com", topic: "hiring" } });
+  const res = await W.default.fetch(new Request("https://w/notify", { method: "POST", headers: { "X-Notify-Secret": "s3cret" }, body }), env);
+  assert.equal(res.status, 200);
+  assert.equal(owner.length, 1);
+  assert.equal(header(owner[0].raw, "Subject"), "[MCP request] hiring: Jane");
+  assert.equal(header(owner[0].raw, "Reply-To"), "jane@example.com");
+  assert.match(decodeBody(owner[0].raw), /We have an AI engineer role\./);
+});
+
+test("/notify contact request with a bad address gets no Reply-To", async () => {
+  const { env, owner } = envWith("x");
+  env.NOTIFY_SECRET = "s3cret";
+  const body = JSON.stringify({ kind: "contact", message: "Hello there, a long enough message.",
+    contact: { name: "Eve", email: "eve@example.com\r\nBcc: x@y.z", topic: "other" } });
+  await W.default.fetch(new Request("https://w/notify", { method: "POST", headers: { "X-Notify-Secret": "s3cret" }, body }), env);
+  assert.equal(header(owner[0].raw, "Reply-To"), undefined);
+  assert.equal(header(owner[0].raw, "Bcc"), undefined);
+});

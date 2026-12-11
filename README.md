@@ -29,6 +29,7 @@ This repository powers my personal portfolio at **[kprsnt.in](https://kprsnt.in)
 *   **Case Studies** — one page per system (`/case-studies`), rendered from `api/data/case_studies.py`.
 *   **REST API** — blogs, case studies, hiring evidence, jobs data, and mSeat prediction (`/docs`).
 *   **MCP Server** — exposes portfolio data and tools over the Model Context Protocol (`/mcp`). Recommended transport: streamable HTTP (`POST /api/mcp`, JSON-RPC 2.0).
+    It negotiates the MCP spec version with each client (2024-11-05 up to 2025-11-25). All tools only read public data except `send_message_to_prashanth`, which emails the owner a visitor's request through the Cloudflare worker's `/notify` route (needs `CHAT_NOTIFY_URL` and `CHAT_NOTIFY_SECRET`; limited to 3 messages an hour per caller and 40 a day per instance).
 *   **Live Dashboards** — `/dashboard`, `/ecosystem`, `/aie`. (`/jobs` and `/jobs/dashboard` hold personal job-search output: they still render but are unlinked and `noindex`.)
 *   **RSS feed** — `/feed.xml` for the blog plus the AI Eco dev logs.
 *   **Resume** — `/resume`, plus a print view at `/resume/print`. The downloadable PDF is built from the same data: `python scripts/build_resume_pdf.py` (needs Chrome or Edge).
