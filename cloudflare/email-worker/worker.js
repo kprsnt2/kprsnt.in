@@ -11,6 +11,8 @@
 // It also has an HTTP route, POST /notify, which the Flask app calls after every
 // chat-bot answer on the website (api/services/notify.py). It mails the owner the
 // visitor's question + the AI answer from chat@kprsnt.in. Protected by NOTIFY_SECRET.
+// With "kind": "contact" it mails a visitor's request from the site's MCP tool
+// instead, under its own subject with Reply-To set to the visitor.
 //
 // Settings (dashboard → Worker → Settings, or wrangler.toml):
 //   API_BASE     text var        https://kprsnt.in
@@ -47,6 +49,26 @@ export default {
     const answer = String(data.answer || "").slice(0, 8000);
     const source = String(data.source || "site chat").slice(0, 40);
     const now = new Date();
+    if (data.kind === "contact") {
+      // A visitor's request sent with the site's MCP tool send_message_to_prashanth.
+      // Its own subject, so it doesn't hide in the day's chat thread, and Reply-To
+      // the visitor so one click answers them. The address was validated by the app
+      // and is checked again here; anything odd is left out of the headers.
+      const c = data.contact && typeof data.contact === "object" ? data.contact : {};
+      const email = String(c.email || "").trim();
+      const replyTo = /^[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,24}$/.test(email) ? email : "";
+      const name = String(c.name || "someone").replace(/[\r\n]+/g, " ").slice(0, 100);
+      const topic = String(c.topic || "other").replace(/[\r\n]+/g, " ").slice(0, 20);
+      await env.OWNER.send(new EmailMessage("chat@kprsnt.in", env.OWNER_EMAIL, buildMime({
+        fromName: "kprsnt.in MCP",
+        fromAddr: "chat@kprsnt.in",
+        to: env.OWNER_EMAIL,
+        subject: `[MCP request] ${topic}: ${name}`,
+        replyTo,
+        body: `Source: ${source}\nTime: ${now.toUTCString()}\n\n${question}\n\n--\n${answer}\n`,
+      })));
+      return new Response("ok");
+    }
     await env.OWNER.send(new EmailMessage("chat@kprsnt.in", env.OWNER_EMAIL, buildMime({
       fromName: "RashBot (site chat)",
       fromAddr: "chat@kprsnt.in",

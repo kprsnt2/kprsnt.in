@@ -10,9 +10,15 @@ Architecture:
   - blog_data/*.json           → Blog posts (migrated from hardcoded HTML)
 """
 try:
-    from ai_eco_mcp import process_mcp_request, MCP_TOOLS, AI_ECO_SWARM
+    from ai_eco_mcp import process_mcp_request, MCP_TOOLS, MCP_RESOURCES, AI_ECO_SWARM, WRITE_TOOL_NAMES
 except ImportError:
-    from api.ai_eco_mcp import process_mcp_request, MCP_TOOLS, AI_ECO_SWARM
+    from api.ai_eco_mcp import process_mcp_request, MCP_TOOLS, MCP_RESOURCES, AI_ECO_SWARM, WRITE_TOOL_NAMES
+try:
+    from mcp_protocol import (LATEST_PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER,
+                              SUPPORTED_PROTOCOL_VERSIONS, is_supported_protocol_version)
+except ImportError:
+    from api.mcp_protocol import (LATEST_PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER,
+                                  SUPPORTED_PROTOCOL_VERSIONS, is_supported_protocol_version)
 
 from flask import Flask, render_template, send_from_directory, jsonify, request, Response, make_response
 import os
@@ -278,6 +284,7 @@ _chat_limiter = RateLimiter(60, 6)      # 6 req/min (LLM cost guard)
 _bot_limiter = RateLimiter(60, 3)      # 3 req/min for /api/interview + /api/chat_agent (LLM cost guard)
 _ailearn_limiter = RateLimiter(60, 20)   # 20 sync ops/min per IP
 _mcp_limiter = RateLimiter(60, 120)     # generous: streaming sessions + tool calls
+_mcp_write_limiter = RateLimiter(3600, 3)  # the MCP tool that emails the owner: 3/hour per IP
 
 # ============================================================
 # Page Routes
@@ -1481,7 +1488,7 @@ def load_full_swarm_audit(target_week=None):
             entry["icon"] = "fas fa-sync"
             entry["color"] = "#2ecc71"
         elif aid == "mcp_engineer":
-            entry["latest_output_summary"] = "11+ FastMCP tools & 8 resources operational on /api/mcp and Stdio transports."
+            entry["latest_output_summary"] = f"{len(MCP_TOOLS)} MCP tools and {len(MCP_RESOURCES)} resources on /api/mcp and stdio (MCP {LATEST_PROTOCOL_VERSION})."
             entry["target_info"] = targets_data.get("targets", {}).get("agent_4_mcp_engineer", {})
             entry["icon"] = "fas fa-plug"
             entry["color"] = "#f39c12"
@@ -2081,6 +2088,42 @@ def mseat_mcp_redirect():
     res.headers['Access-Control-Allow-Origin'] = '*'
     return res
 
+_MCP_ALLOW_HEADERS = ('Content-Type, Authorization, x-api-key, mcp-session-id, mcp-protocol-version, '
+                      'last-event-id, openai-conversation-id, Accept')
+
+
+def _mcp_json(payload, status=200, extra_headers=None):
+    res = jsonify(payload)
+    res.status_code = status
+    res.headers['Access-Control-Allow-Origin'] = '*'
+    for k, v in (extra_headers or {}).items():
+        res.headers[k] = v
+    return res
+
+
+def _mcp_pre_dispatch(req_body):
+    """Checks shared by both MCP POST routes, run before the dispatcher.
+    Returns a response to send instead, or None to go on."""
+    # Streamable HTTP clients name their protocol version on every request
+    # after initialize; an unknown one gets 400 (MCP 2025-06-18 and later).
+    version = request.headers.get(PROTOCOL_VERSION_HEADER)
+    if not is_supported_protocol_version(version):
+        return _mcp_json({"jsonrpc": "2.0", "id": None, "error": {
+            "code": -32600,
+            "message": f"Unsupported MCP-Protocol-Version. Supported: {', '.join(SUPPORTED_PROTOCOL_VERSIONS)}"}}, 400)
+    # The write tool sends the owner an email, so it gets its own small quota.
+    if isinstance(req_body, dict) and req_body.get("method") == "tools/call":
+        params = req_body.get("params")
+        name = params.get("name") if isinstance(params, dict) else None
+        if name in WRITE_TOOL_NAMES or name == "contact_prashanth":
+            allowed, retry_after = _mcp_write_limiter.check(get_client_ip(request))
+            if not allowed:
+                return _mcp_json({"jsonrpc": "2.0", "id": req_body.get("id"), "result": {
+                    "content": [{"type": "text", "text": "Message limit reached for now. Please try again later or email interview@kprsnt.in."}],
+                    "isError": True}}, 200, {'Retry-After': str(int(retry_after) + 1)})
+    return None
+
+
 @app.route('/api/mcp', methods=['GET', 'POST', 'OPTIONS'])
 @app.route('/api/mcp/sse', methods=['GET', 'OPTIONS'])
 def mcp_endpoint():
@@ -2090,7 +2133,7 @@ def mcp_endpoint():
         res = jsonify({'status': 'ok'})
         res.headers['Access-Control-Allow-Origin'] = '*'
         res.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
-        res.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, x-api-key, mcp-session-id, openai-conversation-id, Accept'
+        res.headers['Access-Control-Allow-Headers'] = _MCP_ALLOW_HEADERS
         return res
 
     # 2. Request size cap (abuse hardening — reject before parsing).
@@ -2123,6 +2166,16 @@ def mcp_endpoint():
 
     accept_header = request.headers.get('Accept', '')
 
+    # A Streamable HTTP client (it sends MCP-Protocol-Version) may GET the
+    # endpoint to open a server-to-client stream. This server never pushes
+    # messages, so per the spec it answers 405 and the client carries on with
+    # POST. Clients of the older HTTP+SSE transport send no such header and
+    # still get the compatibility handshake below.
+    if (request.method == 'GET' and request.path == '/api/mcp' and 'text/event-stream' in accept_header
+            and request.headers.get(PROTOCOL_VERSION_HEADER)):
+        return _mcp_json({"error": "This server does not open a server-to-client stream; POST JSON-RPC requests instead."},
+                         405, {'Allow': 'POST, OPTIONS'})
+
     # 3. Handle Claude.ai Remote MCP / SSE Stream Handshake (GET with text/event-stream)
     if request.method == 'GET' and ('text/event-stream' in accept_header or request.path.endswith('/sse') or request.args.get('transport') == 'sse'):
         session_id = str(uuid.uuid4())
@@ -2149,8 +2202,9 @@ def mcp_endpoint():
         res = jsonify({
             'status': 'active',
             'server': 'kprsnt-all-in-one-mcp',
-            'version': '3.0.0',
-            'protocol': 'MCP 2024-11-05 (JSON-RPC 2.0)',
+            'version': '3.1.0',
+            'protocol': f'MCP {LATEST_PROTOCOL_VERSION} (JSON-RPC 2.0); also negotiates {", ".join(SUPPORTED_PROTOCOL_VERSIONS[1:])}',
+            'protocol_versions': list(SUPPORTED_PROTOCOL_VERSIONS),
             'description': 'All-In-One Model Context Protocol (MCP) Server for kprsnt.in: My Site, My Data & AI Eco',
             'endpoint': 'https://kprsnt.in/api/mcp',
             'recommended_transport': 'streamable-http (POST JSON-RPC 2.0 to /api/mcp)',
@@ -2160,6 +2214,7 @@ def mcp_endpoint():
             'messages_endpoint': 'https://kprsnt.in/api/mcp/messages',
             'tools_count': len(MCP_TOOLS),
             'tools': [t['name'] for t in MCP_TOOLS],
+            'write_tools': sorted(WRITE_TOOL_NAMES),
             'categories': ['My Site', 'My Data', 'AI Eco'],
             'documentation': 'https://kprsnt.in/mcp'
         })
@@ -2167,6 +2222,9 @@ def mcp_endpoint():
         return res
 
     # 5. Handle POST queries (JSON-RPC 2.0)
+    blocked = _mcp_pre_dispatch(req_body)
+    if blocked is not None:
+        return blocked
     try:
         req_body = req_body or {}
         if "jsonrpc" in req_body or "method" in req_body:
@@ -2189,7 +2247,8 @@ def mcp_endpoint():
         }
 
     if response is None:
-        res = Response('', status=204)
+        # Notifications get 202 Accepted with no body (Streamable HTTP).
+        res = Response('', status=202)
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res
 
@@ -2205,7 +2264,7 @@ def mcp_messages_endpoint():
         res = jsonify({'status': 'ok'})
         res.headers['Access-Control-Allow-Origin'] = '*'
         res.headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
-        res.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, x-api-key, mcp-session-id, Accept'
+        res.headers['Access-Control-Allow-Headers'] = _MCP_ALLOW_HEADERS
         return res
 
     # Same guards as /api/mcp: this route runs the identical dispatcher, so
@@ -2225,8 +2284,11 @@ def mcp_messages_endpoint():
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res
 
+    req_body = request.get_json(force=True, silent=True) or {}
+    blocked = _mcp_pre_dispatch(req_body)
+    if blocked is not None:
+        return blocked
     try:
-        req_body = request.get_json(force=True, silent=True) or {}
         response = process_mcp_request(req_body)
     except Exception as e:
         logging.error(f"MCP Message Error: {e}")
@@ -2237,7 +2299,8 @@ def mcp_messages_endpoint():
         }
 
     if response is None:
-        res = Response('', status=204)
+        # Notifications get 202 Accepted with no body (Streamable HTTP).
+        res = Response('', status=202)
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res
 

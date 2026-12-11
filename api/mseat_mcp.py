@@ -7,6 +7,11 @@ import json
 import logging
 from typing import Dict, Any
 
+try:
+    from api.mcp_protocol import negotiate_protocol_version, tool_result, with_tool_metadata
+except ImportError:
+    from mcp_protocol import negotiate_protocol_version, tool_result, with_tool_metadata
+
 MASTER_COLLEGES = [
     {
         "rank": 1,
@@ -793,6 +798,9 @@ MCP_TOOLS = [
     }
 ]
 
+# Titles and read-only hints for newer MCP clients; every mSeat tool only reads.
+MCP_TOOLS = with_tool_metadata(MCP_TOOLS)
+
 def estimate_state_rank_from_air(air: int) -> int:
     """Mock model: ~2.88% of the general merit list maps 1:1 to the 18,602
     Telangana state serial numbers. Below 1/0.0288 (~35) the linear model
@@ -1063,7 +1071,7 @@ def handle_counselling_rules(args: Dict[str, Any]) -> Dict[str, Any]:
     return {"success": True, "data": rules}
 
 def process_mcp_request(req_body: Dict[str, Any]) -> Dict[str, Any]:
-    """Processes standard JSON-RPC 2.0 / MCP requests compliant with 2024-11-05 spec."""
+    """MCP JSON-RPC 2.0 dispatcher. Negotiates the protocol version on initialize."""
     if not isinstance(req_body, dict):
         return {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error: invalid JSON."}}
 
@@ -1082,11 +1090,12 @@ def process_mcp_request(req_body: Dict[str, Any]) -> Dict[str, Any]:
 
     # 1. MCP Initialization Handshake
     if method == "initialize":
+        requested = params.get("protocolVersion") if isinstance(params, dict) else None
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "protocolVersion": "2024-11-05",
+                "protocolVersion": negotiate_protocol_version(requested),
                 "capabilities": {
                     "tools": {"listChanged": False},
                     "resources": {},
@@ -1094,15 +1103,17 @@ def process_mcp_request(req_body: Dict[str, Any]) -> Dict[str, Any]:
                 },
                 "serverInfo": {
                     "name": "mseat-mcp-server",
-                    "version": "1.0.0",
+                    "title": "mSeat: Telangana MBBS counselling",
+                    "version": "1.1.0",
                     "description": "Telangana MBBS Mock Counselling & Prediction MCP Server"
                 }
             }
         }
     
-    # 2. Notifications (No response required per JSON-RPC, or empty result)
-    elif method.startswith("notifications/"):
-        return {"jsonrpc": "2.0", "result": {}}
+    # 2. Notifications get no response (JSON-RPC 2.0). Replying with an
+    # id-less result made strict clients treat it as a malformed message.
+    elif method.startswith("notifications/") or req_id is None:
+        return None
 
     # 3. Liveness Ping
     elif method == "ping":
@@ -1122,7 +1133,7 @@ def process_mcp_request(req_body: Dict[str, Any]) -> Dict[str, Any]:
             return {"jsonrpc": "2.0", "id": req_id,
                     "error": {"code": -32602, "message": "Invalid params: tools/call requires an object."}}
         tool_name = params.get("name", "")
-        args = params.get("arguments", {})
+        args = params.get("arguments") or {}
 
         handlers = {
             "predict_mbbs_seat": handle_predict_seat,
@@ -1135,19 +1146,7 @@ def process_mcp_request(req_body: Dict[str, Any]) -> Dict[str, Any]:
         if tool_name in handlers:
             try:
                 tool_res = handlers[tool_name](args)
-                return {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": json.dumps(tool_res, indent=2)
-                            }
-                        ],
-                        "isError": False
-                    }
-                }
+                return {"jsonrpc": "2.0", "id": req_id, "result": tool_result(tool_res)}
             except Exception as ex:
                 logging.error(f"Error in tool '{tool_name}': {ex}")
                 return {
@@ -1162,7 +1161,7 @@ def process_mcp_request(req_body: Dict[str, Any]) -> Dict[str, Any]:
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
-                "error": {"code": -32601, "message": f"Tool '{tool_name}' not found."}
+                "error": {"code": -32602, "message": f"Unknown tool '{tool_name}'."}
             }
 
     # 6. Resources & Prompts Fallbacks
@@ -1176,7 +1175,7 @@ def process_mcp_request(req_body: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "jsonrpc": "2.0",
         "id": req_id,
-        "error": {"code": -32600, "message": f"Unsupported method '{method}'."}
+        "error": {"code": -32601, "message": f"Method not found: '{method}'."}
     }
 
 if __name__ == "__main__":
@@ -1187,8 +1186,9 @@ if __name__ == "__main__":
             try:
                 data = json.loads(line)
                 response = process_mcp_request(data)
-                sys.stdout.write(json.dumps(response) + "\n")
-                sys.stdout.flush()
+                if response is not None:
+                    sys.stdout.write(json.dumps(response) + "\n")
+                    sys.stdout.flush()
             except Exception as e:
                 err_res = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(e)}}
                 sys.stdout.write(json.dumps(err_res) + "\n")

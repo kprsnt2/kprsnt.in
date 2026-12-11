@@ -8,6 +8,14 @@ Automated content updates (swarm memory, daily views, job data) are not listed.
 ## [Unreleased]
 
 ### Added
+- MCP write tool `send_message_to_prashanth`: a visitor's AI assistant can send
+  a hiring enquiry, freelance request or feedback, which reaches the owner by
+  email with Reply-To set to the visitor. Input is validated, and the tool is
+  limited to 3 messages an hour per caller and 40 a day per instance.
+- Both MCP servers negotiate the spec version (2024-11-05 up to 2025-11-25),
+  give every tool a title and read-only or write hints, and return structured
+  tool output. Notifications get 202 Accepted, an unknown
+  `MCP-Protocol-Version` header gets 400, and error codes follow the spec.
 - Chat search that works without an embeddings file: keyword (BM25) search
   over the portfolio facts and blog posts, merged with embedding search when
   `chat_data/embeddings.json` exists. `/api/chat` and the site chat widget

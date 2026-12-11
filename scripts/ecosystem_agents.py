@@ -294,7 +294,7 @@ def update_swarm_memory(new_insights: list = None, new_goals: list = None, conso
         if not content:
             content = f"""# AI Eco Swarm: Living Memory Stream
 
-*Last Consolidated: {today_str} | Protocol: MCP 2024-11-05 | Swarm Size: {SWARM_SIZE} Agents*
+*Last Consolidated: {today_str} | Protocol: MCP 2025-11-25 | Swarm Size: {SWARM_SIZE} Agents*
 
 ---
 
@@ -335,7 +335,7 @@ def update_swarm_memory(new_insights: list = None, new_goals: list = None, conso
         import re
         content = re.sub(
             r"\*Last Consolidated:.*?\*",
-            f"*Last Consolidated: {today_str} | Protocol: MCP 2024-11-05 | Swarm Size: {SWARM_SIZE} Agents*",
+            f"*Last Consolidated: {today_str} | Protocol: MCP 2025-11-25 | Swarm Size: {SWARM_SIZE} Agents*",
             content,
             count=1
         )
@@ -1377,7 +1377,7 @@ def run_trend_hunter(stats):
 ## Target: api/ai_eco_mcp.py
 
 ### Objective
-Maintain 100% compliance with MCP 2024-11-05 specifications while establishing resilient fallback routing between GPT-OSS 120B, NVIDIA NIM, and OpenAI endpoints.
+Keep the MCP servers on a supported spec version (2025-11-25, negotiating older ones) while establishing resilient fallback routing between GPT-OSS 120B, NVIDIA NIM, and OpenAI endpoints.
 
 ### Recommendations
 1. Validate client JSON-RPC requests against Pydantic schema models where applicable.
@@ -1753,7 +1753,7 @@ Tone: Authentic, technically rigorous, engineer-to-engineer, candid domain criti
 ## 🔌 Agent 4: MCP Engineer (Standards & Protocols)
 - **Protocol Status**: FastMCP JSON-RPC 2.0 interface operational across Stdio, HTTP, and SSE endpoints.
 - **Interface Critique**: Living swarm memory (`eco://swarm/memory`) and daily view tools provide transparent inspection for external agents.
-- **Schema Validation**: All tool schemas and input parameters confirmed valid against MCP 2024-11-05 spec.
+- **Schema Validation**: Every tool has a name, a description and an input schema.
 
 ---
 
