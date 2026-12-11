@@ -89,18 +89,18 @@
       "current_value": 100.0,
       "progress_pct": 100.0,
       "status": "Advancing",
-      "evolution_objective": "Zero unhandled failure modes; all Vercel serverless functions bounded strictly under 10-second ceilings."
+      "evolution_objective": "Zero unhandled failure modes; the worst-case walk through the LLM fallback chain finishes inside the Cloud Run request timeout."
     },
     "agent_9_trend_hunter": {
       "agent_name": "SOTA Trend Hunter Agent",
-      "target_name": "Frontier RFC Innovation Cadence",
-      "metric": "monthly_rfc_adoption_count",
-      "unit": "RFCs",
-      "target_value": 4.0,
+      "target_name": "Model Freshness",
+      "metric": "configured_models_served_pct",
+      "unit": "%",
+      "target_value": 100.0,
       "current_value": 2.0,
       "progress_pct": 50.0,
       "status": "In Progress",
-      "evolution_objective": "Produce and evaluate 1 viable architectural RFC proposal per week to prevent system stagnation."
+      "evolution_objective": "Every model id in api/ai_config.py is still listed by its provider, so no fallback silently drops out."
     },
     "agent_10_cosmic_observer": {
       "agent_name": "Cosmic Observer Agent",

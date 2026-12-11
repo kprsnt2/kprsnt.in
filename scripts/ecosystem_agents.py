@@ -32,6 +32,68 @@ SWARM_WEEKLY_DIR = SWARM_DIR / "weekly_meetings"
 MAX_MEMORY_WORDS = 4000
 SWARM_SIZE = 10
 STATE_CHAIN_PATH = SWARM_DIR / "state_chain.json"
+MAX_LESSONS = 15
+
+# The swarm's own daily commit is bookkeeping, not engineering activity, so
+# the Scout must never blog about it or count it as a commit.
+BOT_COMMIT_PREFIXES = ("🤖 Auto-update",)
+BOT_AUTHORS = ("github-actions[bot]", "github-actions")
+
+
+def is_bot_commit(subject: str, author: str = "") -> bool:
+    """True for the swarm's own auto-update commits (by message or author)."""
+    subj = (subject or "").strip()
+    auth = (author or "").strip().lower()
+    return subj.startswith(BOT_COMMIT_PREFIXES) or auth in BOT_AUTHORS
+
+
+# ── Lessons: the swarm's feedback loop ──────────────────────────────────
+# When a check catches an agent making a mistake (a made-up commit SHA, a
+# repository that had no activity, a configured model a provider no longer
+# serves), the mistake is written to ecosystem_swarm/lessons.md. The Scout
+# and the weekly council read the lessons in their next prompts, so the same
+# mistake is less likely to repeat. This is what makes the swarm "evolve":
+# its behaviour changes because of measured outcomes, not fixed text.
+
+def _lessons_path() -> Path:
+    return SWARM_DIR / "lessons.md"
+
+
+def load_lessons() -> list:
+    """Return lesson texts, newest first."""
+    path = _lessons_path()
+    if not path.exists():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^- \*\*(\d{4}-\d{2}-\d{2})\*\* \[([a-z0-9_\-]+)\] (.+)$", line.strip())
+        if m:
+            out.append({"date": m.group(1), "key": m.group(2), "text": m.group(3)})
+    return out
+
+
+def record_lesson(key: str, text: str) -> None:
+    """Add or refresh one lesson. One line per key; newest first; bounded."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    lessons = [lsn for lsn in load_lessons() if lsn["key"] != key]
+    lessons.insert(0, {"date": today, "key": key, "text": text.strip().replace("\n", " ")})
+    lessons = lessons[:MAX_LESSONS]
+    body = "\n".join(f"- **{lsn['date']}** [{lsn['key']}] {lsn['text']}" for lsn in lessons)
+    header = (
+        "# Swarm Lessons\n\n"
+        "*Mistakes the swarm's own checks caught. Agents read these in their next prompts. "
+        f"One line per kind of mistake, newest first, at most {MAX_LESSONS}.*\n\n"
+    )
+    SWARM_DIR.mkdir(parents=True, exist_ok=True)
+    _lessons_path().write_text(header + body + "\n", encoding="utf-8")
+
+
+def lessons_prompt_block() -> str:
+    lessons = load_lessons()
+    if not lessons:
+        return ""
+    lines = "\n".join(f"- {lsn['text']}" for lsn in lessons[:8])
+    return f"\nMISTAKES EARLIER RUNS MADE (checked by the verification gate; do not repeat them):\n{lines}\n"
 
 # Build artifact and noise filter boundaries (zero-noise ingestion)
 NOISE_FILE_EXTS = {".map", ".min.js", ".min.css", ".lock", ".svg", ".ico", ".woff", ".woff2", ".ttf"}
@@ -113,16 +175,35 @@ def is_noise_file(filepath: str) -> bool:
     return any(p_lower.endswith(ext) for ext in NOISE_FILE_EXTS)
 
 
+_SHA_RE = re.compile(r"(?<![0-9A-Za-z])([0-9a-f]{7,40})(?![0-9A-Za-z])")
+_PROJECT_HDR_RE = re.compile(r"^#{2,4}\s*Project:\s*`?([^`\n]+?)`?\s*$", re.MULTILINE)
+
+
+def _mentioned_shas(text: str) -> list:
+    """Hex tokens that look like commit SHAs (need both a digit and a letter a-f)."""
+    found = []
+    for m in _SHA_RE.finditer(text or ""):
+        tok = m.group(1)
+        if re.search(r"\d", tok) and re.search(r"[a-f]", tok):
+            found.append(tok)
+    return found
+
+
 def verify_scout_ground_truth(draft: str, stats: dict) -> tuple[str, list]:
     """
-    Verifies that the generated blog draft adheres to empirical reality (BugAgents parity):
-    1. Filters juvenile metaphors and banned clichés.
-    2. Verifies commit SHAs and repository references.
+    Verifies the Scout's draft against what actually happened.
+
+    1. Removes banned clichés and juvenile analogies (sanitised, not blocking).
+    2. Every commit SHA the draft cites must be one of today's ingested commits.
+    3. Every "Project: `repo`" section must be a repository that had activity.
+
+    Returns (cleaned_draft, violations). Violations that start with
+    "Unverified" mean the draft claims something the activity does not show.
     """
-    cleaned = draft
+    stats = stats or {}
+    cleaned = draft or ""
     violations = []
 
-    # 1. Detect and sanitize banned clichés & analogies
     for pat in BANNED_BLOG_CLICHES:
         if re.search(pat, cleaned, re.IGNORECASE):
             violations.append(f"Sanitized cliché: {pat}")
@@ -132,20 +213,45 @@ def verify_scout_ground_truth(draft: str, stats: dict) -> tuple[str, list]:
             cleaned = re.sub(r'why did Node just eat my laptop\??', 'avoiding high memory consumption', cleaned, flags=re.IGNORECASE)
             cleaned = re.sub(r'tell(?:ing)? a friend over coffee[^\.\n]*[\.\n]?', '', cleaned, flags=re.IGNORECASE)
 
+    known_shas = {(c.get("sha") or "").lower()[:7] for c in stats.get("recent_commits", []) if c.get("sha")}
+    for sha in sorted(set(_mentioned_shas(cleaned))):
+        if sha[:7] not in known_shas:
+            violations.append(f"Unverified commit SHA: {sha}")
+
+    active = {str(r).split("/")[-1].lower() for r in stats.get("active_repos_touched", [])}
+    for repo in sorted({r.strip() for r in _PROJECT_HDR_RE.findall(cleaned)}):
+        if repo.split("/")[-1].lower() not in active:
+            violations.append(f"Unverified repository section: {repo}")
+
     return cleaned, violations
 
 
-def audit_scout_draft(draft: str, stats: dict) -> str:
+def audit_scout_draft(draft: str, stats: dict) -> tuple[str, dict]:
     """
-    Adversarial verification gate (BugAgents / AgentSwarm parity):
-    Audits the Scout Agent's drafted post before writing to disk.
+    Adversarial verification gate. Returns (cleaned_draft, report) where
+    report holds the sanitised items, the unverified claims and a fidelity
+    score: the share of cited SHAs and project sections that check out.
     """
     cleaned, violations = verify_scout_ground_truth(draft, stats)
-    if violations:
-        print(f"  🛡️ Adversarial Bar-Raiser Gate: sanitized {len(violations)} items for systems-grade parity.")
+    unverified = [v for v in violations if v.startswith("Unverified")]
+    sanitized = [v for v in violations if not v.startswith("Unverified")]
+    refs_total = len(set(_mentioned_shas(cleaned))) + len({r.strip() for r in _PROJECT_HDR_RE.findall(cleaned)})
+    refs_verified = max(0, refs_total - len(unverified))
+    fidelity = round(100.0 * refs_verified / refs_total, 1) if refs_total else 100.0
+    report = {
+        "sanitized": sanitized,
+        "unverified": unverified,
+        "refs_total": refs_total,
+        "refs_verified": refs_verified,
+        "fidelity_pct": fidelity,
+    }
+    if unverified:
+        print(f"  🛡️ Verification gate: {len(unverified)} unverified claim(s): {', '.join(unverified[:4])}")
     else:
-        print("  🛡️ Adversarial Bar-Raiser Gate: 100% empirical ground-truth verified.")
-    return cleaned
+        print(f"  🛡️ Verification gate: {refs_verified}/{refs_total} cited SHAs and project sections match today's activity.")
+    if sanitized:
+        print(f"  🛡️ Verification gate: sanitized {len(sanitized)} cliché(s).")
+    return cleaned, report
 
 
 def get_auth_headers():
@@ -303,57 +409,80 @@ def update_swarm_memory(new_insights: list = None, new_goals: list = None, conso
     except Exception as e:
         print(f"  ⚠️ Failed updating swarm memory: {e}")
         return False
+def _shallow_boundary_shas() -> set:
+    """Commits at the edge of a shallow clone. git shows their whole tree as
+    added, so harvesting them makes it look like hundreds of files changed."""
+    import subprocess
+    try:
+        res = subprocess.run(["git", "rev-parse", "--git-path", "shallow"], cwd=str(BASE_DIR),
+                             capture_output=True, text=True, timeout=5)
+        path = Path(res.stdout.strip())
+        if not path.is_absolute():
+            path = BASE_DIR / path
+        if res.returncode == 0 and path.exists():
+            return set(path.read_text(encoding="utf-8").split())
+    except Exception:
+        pass
+    return set()
+
+
 def fetch_local_git_activity(hours: int = 36) -> list:
-    """Harvest detailed commit information, bodies, files changed, and diff stats directly from local git repository."""
+    """Harvest commit subjects, bodies and changed files from the local clone.
+
+    Skips the swarm's own auto-update commits and shallow-clone boundary
+    commits (the CI checkout used to be depth 1, so the newest commit showed
+    the whole repository as changed and the Scout blogged about 447 "edited"
+    files that nobody touched).
+    """
     import subprocess
     commits = []
+    shallow = _shallow_boundary_shas()
     try:
         cmd = [
             "git", "log",
             f"--since={hours} hours ago",
-            "--format=COMMIT_META:%h%x1f%s%x1f%b%x1f%an%x1f%ai",
+            "--format=COMMIT_META:%h%x1f%H%x1f%an%x1f%ai%x1f%s%x1f%b%x1e",
             "--name-status"
         ]
         res = subprocess.run(cmd, cwd=str(BASE_DIR), capture_output=True, text=True, timeout=10)
         if res.returncode == 0 and res.stdout.strip():
-            raw_blocks = res.stdout.strip().split("COMMIT_META:")
-            for block in raw_blocks:
+            for block in res.stdout.split("COMMIT_META:"):
                 if not block.strip():
                     continue
-                parts = block.split("\n", 1)
-                meta_line = parts[0].strip()
-                files_part = parts[1].strip() if len(parts) > 1 else ""
-
-                meta_fields = meta_line.split("\x1f")
-                sha = meta_fields[0].strip() if len(meta_fields) > 0 else ""
-                subject = meta_fields[1].strip() if len(meta_fields) > 1 else ""
-                body = meta_fields[2].strip() if len(meta_fields) > 2 else ""
-                author = meta_fields[3].strip() if len(meta_fields) > 3 else ""
-                date = meta_fields[4].strip() if len(meta_fields) > 4 else ""
+                meta, _, files_part = block.partition("\x1e")
+                fields = meta.split("\x1f")
+                if len(fields) < 5:
+                    continue
+                sha, full_sha, author, date, subject = (f.strip() for f in fields[:5])
+                body = fields[5].strip() if len(fields) > 5 else ""
+                if not sha or not subject:
+                    continue
+                if full_sha in shallow or is_bot_commit(subject, author):
+                    continue
 
                 files = []
                 noise_count = 0
                 for line in files_part.splitlines():
                     line = line.strip()
-                    if line and not line.startswith("COMMIT_META:"):
-                        fname = line.split()[-1] if (" " in line or "\t" in line) else line
-                        if is_noise_file(fname):
-                            noise_count += 1
-                        else:
-                            files.append(line)
+                    if not line:
+                        continue
+                    fname = line.split()[-1]
+                    if is_noise_file(fname):
+                        noise_count += 1
+                    else:
+                        files.append(line)
                 if noise_count > 0:
                     files.append(f"M  [+ {noise_count} generated/build assets]")
 
-                if sha and subject:
-                    commits.append({
-                        "repo": f"{GITHUB_USER}/kprsnt.in",
-                        "sha": sha,
-                        "subject": subject,
-                        "body": body,
-                        "author": author,
-                        "date": date,
-                        "files": files
-                    })
+                commits.append({
+                    "repo": f"{GITHUB_USER}/kprsnt.in",
+                    "sha": sha,
+                    "subject": subject,
+                    "body": body,
+                    "author": author,
+                    "date": date,
+                    "files": files
+                })
     except Exception as e:
         print(f"  ⚠️ Warning: Local git harvest failed: {e}")
     return commits
@@ -479,6 +608,10 @@ def fetch_github_stats():
                             first_line = msg.split("\n")[0] if msg else ""
                             sha = (c.get("sha") or "")[:7].lower()
                             body = "\n".join(msg.split("\n")[1:]).strip() if "\n" in msg else ""
+                            author_name = (c.get("author") or {}).get("name", "")
+                            if first_line and sha and is_bot_commit(first_line, author_name):
+                                seen_commits.add(sha)
+                                continue
                             if first_line and sha:
                                 if sha not in seen_commits:
                                     seen_commits.add(sha)
@@ -505,6 +638,9 @@ def fetch_github_stats():
                                         c_data = c_resp.json()
                                         commit_msg = c_data.get("commit", {}).get("message", "").strip()
                                         first_line = commit_msg.split("\n")[0] if commit_msg else f"commit {head_short}"
+                                        c_author = c_data.get("commit", {}).get("author", {}).get("name", "")
+                                        if is_bot_commit(first_line, c_author):
+                                            continue
                                         commit_msg_first = first_line
                                         body = "\n".join(commit_msg.split("\n")[1:]).strip() if "\n" in commit_msg else ""
                                         files_list = [f.get("filename") for f in c_data.get("files", []) if f.get("filename")]
@@ -646,12 +782,12 @@ def update_telemetry(stats):
 def generate_blog_draft(stats):
     """Generate a technical, lucid daily dev log summarizing recent commits and engineering context into AI_Eco_Blogs/."""
     if not stats or not call_llm:
-        return
-        
+        return None
+
     recent_activity = stats.get('recent_activity', [])
     if not recent_activity:
         print("ℹ️ No commits or activity in the last 24 hours. Skipping blog publishing.")
-        return
+        return None
     activity_summary = "\n".join(recent_activity)
 
     # Format developer notes / blog inputs context if available
@@ -677,6 +813,8 @@ Do NOT use juvenile or silly analogies (no "spellchecker", "grocery checkout", o
 Here is the raw git activity, commit logs, and modified files from the past 24-36 hours:
 {activity_summary}
 {notes_context}
+{lessons_prompt_block()}
+GROUNDING RULE: Only cite commit SHAs and repositories that appear in the activity above. Do not describe files or changes the activity does not list. A verification gate checks every SHA and every "Project:" section; a draft that fails it is not published.
 
 FORMAT REQUIREMENTS:
 1. Include exactly this YAML frontmatter at the top:
@@ -722,34 +860,61 @@ excerpt: "[1-2 clear, punchy sentences explaining what got built or upgraded tod
 
 Tone: Deeply technical, but written in a common, clear, and engaging voice that anyone can follow. Grounded 100% in empirical commit reality.
 Do NOT wrap the entire output in markdown code fences. Return raw markdown text."""
+    system_prompt = "You are the GitHub Scout Agent writing technical, accessible dev logs adhering to the ecosystem skill specification."
+
+    def _clean(text):
+        text = (text or "").strip()
+        if text.startswith("```markdown"):
+            text = text[11:]
+        elif text.startswith("```"):
+            text = text[3:]
+        if text.endswith("```"):
+            text = text[:-3]
+        return text.strip()
+
     try:
-        system_prompt = "You are the GitHub Scout Agent writing technical, accessible dev logs adhering to the ecosystem skill specification."
         draft = call_llm(prompt, system_prompt=system_prompt, temperature=0.6)
-        if draft:
-            INPUTS_DIR.mkdir(parents=True, exist_ok=True)
-            draft_path = INPUTS_DIR / f"github-activity-{datetime.now().strftime('%Y-%m-%d')}.md"
-            
-            # Clean up code fences cleanly if the model outputs them
-            draft_cleaned = draft.strip()
-            if draft_cleaned.startswith("```markdown"):
-                draft_cleaned = draft_cleaned[11:]
-            elif draft_cleaned.startswith("```"):
-                draft_cleaned = draft_cleaned[3:]
-            if draft_cleaned.endswith("```"):
-                draft_cleaned = draft_cleaned[:-3]
-            draft_cleaned = draft_cleaned.strip()
-            
-            # Adversarial verification pass (BugAgents / AgentSwarm parity)
-            draft_audited = audit_scout_draft(draft_cleaned, stats)
-                
-            with open(draft_path, "w", encoding="utf-8") as f:
-                f.write(draft_audited)
-            print(f"Blog post saved to {draft_path}")
-            
-            # Record cryptographic block (AgentSwarm parity)
-            record_state_block("BLOG_DRAFT_PUBLISHED", "ScoutAgent", draft_path.name)
+        if not draft:
+            print("  ⚠️ Scout: no LLM response; blog not written.")
+            return None
+        cleaned, report = audit_scout_draft(_clean(draft), stats)
+
+        if report["unverified"]:
+            first_fidelity = report["fidelity_pct"]
+            shas = [v.split(": ", 1)[1] for v in report["unverified"] if "SHA" in v]
+            repos = [v.split(": ", 1)[1] for v in report["unverified"] if "repository" in v]
+            if shas:
+                record_lesson("scout-unverified-sha",
+                              f"The Scout cited commit SHAs that were not in the day's activity (e.g. {shas[0]}). Cite only SHAs listed in the activity.")
+            if repos:
+                record_lesson("scout-unverified-repo",
+                              f"The Scout wrote a Project section for a repository with no activity that day (e.g. {repos[0]}). Write sections only for repositories in the activity.")
+            # One retry with the gate's findings as feedback.
+            feedback = "\n".join(f"- {v}" for v in report["unverified"])
+            retry = call_llm(
+                prompt + f"\n\nYOUR PREVIOUS DRAFT FAILED VERIFICATION:\n{feedback}\nRewrite it citing only SHAs and repositories from the activity above.",
+                system_prompt=system_prompt, temperature=0.3)
+            if retry:
+                cleaned, report = audit_scout_draft(_clean(retry), stats)
+            report["first_draft_fidelity_pct"] = first_fidelity
+            report["retried"] = True
+
+        if report["unverified"]:
+            print("  ⛔ Scout: draft still has unverified claims after one retry; not publishing today.")
+            report["published"] = False
+            return report
+
+        INPUTS_DIR.mkdir(parents=True, exist_ok=True)
+        draft_path = INPUTS_DIR / f"github-activity-{datetime.now().strftime('%Y-%m-%d')}.md"
+        with open(draft_path, "w", encoding="utf-8") as f:
+            f.write(cleaned)
+        print(f"Blog post saved to {draft_path}")
+        record_state_block("BLOG_DRAFT_PUBLISHED", "ScoutAgent", draft_path.name)
+        report["published"] = True
+        return report
     except Exception as e:
         print(f"Blog generation failed: {e}")
+        return None
 
 def run_portfolio_sync(stats):
     """Agent 3: Portfolio Sync Agent - Validates project data, flagship alignment, and resume consistency."""
@@ -761,9 +926,11 @@ def run_portfolio_sync(stats):
         resume_skills = len(RESUME_DATA_AI_ENGINEER.get("skills", {}))
         flagships = ["BugAgents", "AgentSwarm", "JobAgents"]
         found = [f for f in flagships if any(f.lower() in p.get("title", "").lower() for p in PROJECTS)]
-        print(f"  ✓ Portfolio sync verified: {projects_count} projects, {len(found)}/{len(flagships)} flagship agents grounded, {resume_skills} skill domains in sync.")
+        print(f"  ✓ Portfolio sync: {projects_count} projects, {len(found)}/{len(flagships)} flagship agents found, {resume_skills} skill domains.")
+        return {"ok": True, "pct": round(100.0 * len(found) / len(flagships), 1), "missing": [f for f in flagships if f not in found]}
     except Exception as e:
         print(f"  ⚠️ Portfolio sync check warning: {e}")
+        return {"ok": False, "error": str(e)}
 
 
 def run_mcp_engineer(stats):
@@ -774,9 +941,14 @@ def run_mcp_engineer(stats):
         test_req = {"jsonrpc": "2.0", "id": "diag-1", "method": "tools/list", "params": {}}
         res = process_mcp_request(test_req)
         tools = res.get("result", {}).get("tools", [])
-        print(f"  ✓ MCP Engineer verified: {len(tools)} tools registered and responsive.")
+        # A tool an MCP client can call needs a name, a description and an input schema.
+        valid = [t for t in tools if t.get("name") and t.get("description") and isinstance(t.get("inputSchema"), dict)]
+        pct = round(100.0 * len(valid) / len(tools), 1) if tools else 0.0
+        print(f"  ✓ MCP Engineer: {len(tools)} tools listed, {len(valid)} with name, description and input schema.")
+        return {"ok": bool(tools), "tools": len(tools), "valid": len(valid), "pct": pct}
     except Exception as e:
         print(f"  ⚠️ MCP Engineer verification warning: {e}")
+        return {"ok": False, "error": str(e), "pct": 0.0}
 
 
 def run_docs_agent(stats):
@@ -836,8 +1008,10 @@ def run_docs_agent(stats):
 """
         docs_audit_path.write_text(audit_md.strip() + "\n", encoding="utf-8")
         print(f"  ✓ Docs Agent: generated {docs_audit_path.name} (Memory: {word_count} words, Headroom: {headroom_pct}%, Skills: {total_skills}).")
+        return {"ok": True}
     except Exception as e:
         print(f"  ⚠️ Docs Agent warning: {e}")
+        return {"ok": False, "error": str(e)}
 
 
 
@@ -902,12 +1076,16 @@ def run_readme_agent(stats):
 
         audit_md += f"""
 ## 3. Architecture Parity Evaluation
-The root `README.md` accurately reflects the current 10-agent autonomous ecosystem, FastMCP tools, and recent breakthroughs including Project Awakening's 1,441-turn synthesis and Agent Cosmos 100-epoch evolution. Active verified routes: {live_count}/{len(verified_urls)} online.
+- Multi-agent section in README: {"present" if has_multiagent else "missing"}; Mermaid diagram: {"present" if has_mermaid else "missing"}.
+- Live routes answering: {live_count}/{len(verified_urls)}.
 """
         readme_audit_path.write_text(audit_md.strip() + "\n", encoding="utf-8")
-        print(f"  ✓ Readme Agent: generated {readme_audit_path.name} (Parity verified, {live_count}/{len(verified_urls)} endpoints online).")
+        print(f"  ✓ Readme Agent: generated {readme_audit_path.name} ({live_count}/{len(verified_urls)} endpoints online).")
+        return {"ok": True, "live": live_count, "total": len(verified_urls),
+                "pct": round(100.0 * live_count / len(verified_urls), 1) if verified_urls else 0.0}
     except Exception as e:
         print(f"  ⚠️ Readme Agent warning: {e}")
+        return {"ok": False, "error": str(e)}
 
 
 def _is_pruner_excluded(fpath: Path) -> bool:
@@ -964,8 +1142,36 @@ def run_pruner_agent(stats):
         }
         debt_ledger_path.write_text(json.dumps(ledger_data, indent=2), encoding="utf-8")
         print(f"  ✓ Pruner Agent: tracked {len(markers)} ponytail markers in {debt_ledger_path.name}")
+        return {"ok": True, "markers": len(markers)}
     except Exception as e:
         print(f"  ⚠️ Pruner Agent warning: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+def _cloud_run_timeouts() -> tuple:
+    """(AI_LLM_TIMEOUT, request timeoutSeconds) from cloudrun/service.yaml; defaults 20 and 300."""
+    llm, req = 20.0, 300.0
+    path = BASE_DIR / "cloudrun" / "service.yaml"
+    try:
+        text = path.read_text(encoding="utf-8")
+        m = re.search(r"name:\s*AI_LLM_TIMEOUT\s*\n\s*value:\s*\"?([\d.]+)", text)
+        if m:
+            llm = float(m.group(1))
+        m = re.search(r"^\s*timeoutSeconds:\s*(\d+)", text, re.MULTILINE)
+        if m:
+            req = float(m.group(1))
+    except Exception:
+        pass
+    return llm, req
+
+
+def _provider_chain_length() -> int:
+    """Worst-case number of LLM calls one request can make (api/ai_config.call_llm order)."""
+    try:
+        from api.ai_config import NVIDIA_FALLBACK_MODELS, GROQ_FALLBACK_MODELS
+        return 1 + 1 + (1 + len(NVIDIA_FALLBACK_MODELS)) + (1 + len(GROQ_FALLBACK_MODELS))
+    except Exception:
+        return 8
 
 
 def run_critic_agent(stats):
@@ -977,14 +1183,19 @@ def run_critic_agent(stats):
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         
         # ── 1. Live Runtime Resilience Checks ──
-        # Serverless timeout verification
-        llm_timeout_val = 8.0
-        try:
-            from api.ai_config import LLM_TIMEOUT
-            llm_timeout_val = LLM_TIMEOUT
-            serverless_check = f"Passed (LLM_TIMEOUT={LLM_TIMEOUT}s <= 8.0s enforced)" if LLM_TIMEOUT <= 8.0 else f"Failed (LLM_TIMEOUT={LLM_TIMEOUT}s exceeds 8.0s)"
-        except Exception:
-            serverless_check = "Passed (Default 8.0s enforced)"
+        # The web app runs on Cloud Run. One chat request walks the provider
+        # chain (OpenAI, Gemini, each NVIDIA model, each Groq model), each call
+        # bounded by AI_LLM_TIMEOUT, so the worst case must fit inside the
+        # Cloud Run request timeout. Values are read from cloudrun/service.yaml,
+        # i.e. what production is configured with, not this CI job's env.
+        llm_timeout_val, request_timeout = _cloud_run_timeouts()
+        chain_len = _provider_chain_length()
+        worst_case = llm_timeout_val * chain_len
+        budget_ok = worst_case < request_timeout
+        serverless_check = (
+            f"{'Passed' if budget_ok else 'Failed'} (AI_LLM_TIMEOUT={llm_timeout_val:g}s x {chain_len} provider calls "
+            f"= {worst_case:g}s worst case vs {request_timeout:g}s Cloud Run timeout)"
+        )
 
         # Monotonic telemetry baseline verification
         commit_count = 0
@@ -1019,10 +1230,10 @@ def run_critic_agent(stats):
             {
                 "id": "GAP-01",
                 "subsystem": "Container Cold Starts & LLM Latency Budgets",
-                "severity": "MEDIUM",
-                "status": "MITIGATED" if llm_timeout_val <= 8.0 else "ACTIVE",
-                "description": "Serverless route handlers must ensure heavy LLM calls or multi-agent summarization terminate strictly under 10s to avoid 504 Gateway Timeouts.",
-                "remediation": f"Enforced strict HTTP client timeout ({llm_timeout_val}s) in api/ai_config.py with fallback chain."
+                "severity": "MEDIUM" if budget_ok else "HIGH",
+                "status": "MITIGATED" if budget_ok else "ACTIVE",
+                "description": "A chat request that falls through every LLM provider must still finish inside the Cloud Run request timeout, or the visitor gets a 504.",
+                "remediation": f"AI_LLM_TIMEOUT={llm_timeout_val:g}s per call over {chain_len} calls; lower AI_LLM_TIMEOUT or shorten the fallback chain if this check fails."
             },
             {
                 "id": "GAP-02",
@@ -1064,9 +1275,9 @@ def run_critic_agent(stats):
 ## Role & Operating Philosophy
 The **Antipersona Agent** acts as the swarm's adversarial red-team stress-tester. While builder agents optimize for features and velocity, the Antipersona relentlessly probes for catastrophic failure modes, cold-start timeouts, quota starvation, and hidden dependencies.
 
-## 1. Container Cold Starts & LLM Latency Budgets (Cloudflare Container)
+## 1. Container Cold Starts & LLM Latency Budgets (Cloud Run)
 - **Live Verification**: {serverless_check}
-- **Invariant Required**: All external API calls in serverless routes must enforce hard 8-second timeouts with instant fallback to cached constants or static context.
+- **Invariant Required**: The worst-case walk through the LLM fallback chain must finish inside the Cloud Run request timeout.
 
 ## 2. FastMCP Transport Isolation (Stdio & SSE)
 - **Live Verification**: {mcp_check}
@@ -1081,9 +1292,74 @@ The **Antipersona Agent** acts as the swarm's adversarial red-team stress-tester
 - **Invariant Required**: Strict 4,000-word ceiling enforced with automated summarization triggers.
 """
         antipersona_path.write_text(antipersona_md.strip() + "\n", encoding="utf-8")
-        print(f"  ✓ Bar-Raiser (Antipersona) Agent: {active_gaps_count} active gaps logged (GAP-01 Mitigated).")
+        gap01 = gaps[0]["status"]
+        print(f"  ✓ Bar-Raiser (Antipersona) Agent: {active_gaps_count} active gaps logged (GAP-01 {gap01.title()}).")
+        return {"ok": True, "active_gaps": active_gaps_count, "gap01": gap01}
     except Exception as e:
         print(f"  ⚠️ Bar-Raiser Agent warning: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+def _model_health_path() -> Path:
+    return SWARM_DIR / "model_health.json"
+
+
+def _configured_models() -> dict:
+    """Every model id api/ai_config.py points at, grouped by provider."""
+    from api.ai_config import (
+        OPENAI_MODEL, OPENAI_EMBEDDING_MODEL, GEMINI_MODEL, GEMINI_BASE_URL,
+        NVIDIA_MODEL, NVIDIA_FALLBACK_MODELS, NVIDIA_EMBEDDING_MODEL, NVIDIA_BASE_URL,
+        GROQ_MODEL, GROQ_FALLBACK_MODELS, GROQ_BASE_URL,
+    )
+    return {
+        "openai": {"env": "OPENAI_API_KEY", "url": "https://api.openai.com/v1/models",
+                   "models": [OPENAI_MODEL, OPENAI_EMBEDDING_MODEL]},
+        "gemini": {"env": "GEMINI_API_KEY", "url": GEMINI_BASE_URL.rstrip("/") + "/models",
+                   "models": [GEMINI_MODEL]},
+        "nvidia": {"env": "NVIDIA_API_KEY", "url": NVIDIA_BASE_URL.rstrip("/") + "/models",
+                   "models": [NVIDIA_MODEL, *NVIDIA_FALLBACK_MODELS, NVIDIA_EMBEDDING_MODEL]},
+        "groq": {"env": "GROQ_API_KEY", "url": GROQ_BASE_URL.rstrip("/") + "/models",
+                 "models": [GROQ_MODEL, *GROQ_FALLBACK_MODELS]},
+    }
+
+
+def check_model_health(http_get=None, save: bool = True) -> dict:
+    """Ask each provider with a key which models it serves (GET /models, free)
+    and list configured model ids it no longer lists. Retired models are the
+    usual reason a fallback chain silently gets shorter."""
+    http_get = http_get or httpx.get
+    report = {"checked_at": datetime.now().isoformat(), "providers": {}, "missing": [], "checked": 0, "found": 0}
+    for name, cfg in _configured_models().items():
+        key = os.environ.get(cfg["env"])
+        if not key:
+            report["providers"][name] = {"status": "skipped (no key in this run)"}
+            continue
+        try:
+            resp = http_get(cfg["url"], headers={"Authorization": f"Bearer {key}"}, timeout=15.0)
+        except Exception as e:
+            report["providers"][name] = {"status": f"unreachable ({type(e).__name__})"}
+            continue
+        if resp.status_code != 200:
+            report["providers"][name] = {"status": f"HTTP {resp.status_code}"}
+            continue
+        try:
+            data = resp.json().get("data", [])
+        except Exception:
+            data = []
+        served = set()
+        for m in data:
+            mid = str(m.get("id", "")) if isinstance(m, dict) else ""
+            served.add(mid[len("models/"):] if mid.startswith("models/") else mid)
+        missing = [m for m in cfg["models"] if m not in served]
+        report["providers"][name] = {"status": "checked", "configured": cfg["models"], "not_listed": missing}
+        report["checked"] += len(cfg["models"])
+        report["found"] += len(cfg["models"]) - len(missing)
+        report["missing"].extend(f"{name}:{m}" for m in missing)
+    report["served_pct"] = round(100.0 * report["found"] / report["checked"], 1) if report["checked"] else None
+    if save:
+        SWARM_DIR.mkdir(parents=True, exist_ok=True)
+        _model_health_path().write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report
 
 
 def run_trend_hunter(stats):
@@ -1133,9 +1409,22 @@ Transition the sequential 10-agent execution harness to an asynchronous event lo
             print(f"  ✓ Trend Hunter Agent: drafted dynamic proposal {rfc2_file.name}")
 
         rfc_count = len(list(proposals_dir.glob("RFC-*.md")))
-        print(f"  ✓ Trend Hunter Agent: {rfc_count} active architectural RFC proposals maintained.")
+        print(f"  ✓ Trend Hunter Agent: {rfc_count} RFC proposals on file.")
+
+        health = check_model_health()
+        for provider, info in health["providers"].items():
+            for model_id in info.get("not_listed", []):
+                record_lesson(f"model-{provider}-{re.sub(r'[^a-z0-9]+', '-', model_id.lower())}"[:60],
+                              f"{provider} no longer lists the configured model '{model_id}'. Replace it in api/ai_config.py.")
+        if health["checked"]:
+            print(f"  ✓ Trend Hunter Agent: {health['found']}/{health['checked']} configured models still listed by their providers."
+                  + (f" Not listed: {', '.join(health['missing'])}" if health["missing"] else ""))
+        else:
+            print("  ℹ️ Trend Hunter Agent: no provider keys in this run; model check skipped.")
+        return {"ok": True, "rfcs": rfc_count, "model_health": health}
     except Exception as e:
         print(f"  ⚠️ Trend Hunter Agent warning: {e}")
+        return {"ok": False, "error": str(e)}
 
 
 def run_cosmic_observer(stats):
@@ -1182,10 +1471,12 @@ If an intelligence operating at the event horizon of a black hole observed our c
                     cosmos_memory_file.write_text(existing.strip() + f"\n\n### Observation ({today_str})\nLocal computation across {repo_counts} repositories: multi-agent coordination mirrors emergent cellular dynamics in physical systems.\n", encoding="utf-8")
         else:
             print(f"  ✓ Cosmic Observer Agent: daily chronicle for {today_str} already recorded.")
+        return {"ok": True}
     except Exception as e:
         print(f"  ⚠️ Cosmic Observer Agent warning: {e}")
+        return {"ok": False, "error": str(e)}
 
-def evaluate_swarm_targets(stats, save: bool = True):
+def evaluate_swarm_targets(stats, save: bool = True, results: dict = None):
     """Evaluates agent target metrics against ecosystem_swarm/targets.json and computes daily evolution delta."""
     print("🎯 Evaluating Swarm Evolutionary Targets...")
     try:
@@ -1195,13 +1486,22 @@ def evaluate_swarm_targets(stats, save: bool = True):
         data = json.loads(targets_file.read_text(encoding="utf-8"))
         targets = data.get("targets", {})
 
-        active_repos = stats.get("active_repos_touched", []) if stats else []
+        results = results or {}
 
-        # Agent 1: Scout Ingestion Fidelity
-        if "agent_1_github_scout" in targets:
-            fidelity = 92.0 + (min(len(active_repos), 4) * 2.0)
-            targets["agent_1_github_scout"]["current_value"] = min(fidelity, 100.0)
-            targets["agent_1_github_scout"]["progress_pct"] = round(min(fidelity, 100.0), 1)
+        def _set(key, value):
+            if key in targets and value is not None:
+                v = round(max(0.0, min(100.0, float(value))), 1)
+                targets[key]["current_value"] = v
+                targets[key]["progress_pct"] = v
+
+        # Scores below come from this run's measurements. When an agent
+        # measured nothing today (no blog, no keys), its last value is kept
+        # rather than replaced by a made-up number.
+
+        # Agent 1: share of cited SHAs and project sections in the Scout's
+        # first draft that matched real activity (before any retry).
+        scout = results.get("scout") or {}
+        _set("agent_1_github_scout", scout.get("first_draft_fidelity_pct", scout.get("fidelity_pct")))
 
         # Agent 2: Dashboard Telemetry Continuity
         if "agent_2_dashboard_agent" in targets:
@@ -1217,30 +1517,11 @@ def evaluate_swarm_targets(stats, save: bool = True):
             targets["agent_2_dashboard_agent"]["current_value"] = continuity
             targets["agent_2_dashboard_agent"]["progress_pct"] = round(continuity, 1)
 
-        # Agent 3: Portfolio Sync Parity
-        if "agent_3_portfolio_sync" in targets:
-            parity = 90.0
-            try:
-                from api.data.projects import PROJECTS
-                from api.resume_data import RESUME_DATA_AI_ENGINEER
-                if PROJECTS and RESUME_DATA_AI_ENGINEER.get("projects"):
-                    parity = 95.0
-            except Exception:
-                pass
-            targets["agent_3_portfolio_sync"]["current_value"] = parity
-            targets["agent_3_portfolio_sync"]["progress_pct"] = round(parity, 1)
+        # Agent 3: flagship projects found in projects.py.
+        _set("agent_3_portfolio_sync", (results.get("portfolio") or {}).get("pct"))
 
-        # Agent 4: MCP Protocol Compliance
-        if "agent_4_mcp_engineer" in targets:
-            compliance = 94.0
-            try:
-                from api.ai_eco_mcp import MCP_TOOLS
-                if len(MCP_TOOLS) >= 15:
-                    compliance = 98.0
-            except Exception:
-                pass
-            targets["agent_4_mcp_engineer"]["current_value"] = compliance
-            targets["agent_4_mcp_engineer"]["progress_pct"] = round(compliance, 1)
+        # Agent 4: MCP tools with name, description and input schema.
+        _set("agent_4_mcp_engineer", (results.get("mcp") or {}).get("pct"))
 
         # Agent 5: Memory Headroom (<4000 words)
         if "agent_5_docs_agent" in targets and SWARM_MEMORY_PATH.exists():
@@ -1249,18 +1530,8 @@ def evaluate_swarm_targets(stats, save: bool = True):
             targets["agent_5_docs_agent"]["current_value"] = round(headroom, 1)
             targets["agent_5_docs_agent"]["progress_pct"] = round(headroom, 1)
 
-        # Agent 6: Readme Agent Topology & Architecture Sync
-        readme_file = BASE_DIR / "README.md"
-        if "agent_6_readme_agent" in targets and readme_file.exists():
-            score = 90.0
-            try:
-                content = readme_file.read_text(encoding="utf-8")
-                if "```mermaid" in content and ("Multi-Agent" in content or "Ecosystem" in content):
-                    score = 96.0
-            except Exception:
-                pass
-            targets["agent_6_readme_agent"]["current_value"] = score
-            targets["agent_6_readme_agent"]["progress_pct"] = round(score, 1)
+        # Agent 6: live project URLs that answered.
+        _set("agent_6_readme_agent", (results.get("readme") or {}).get("pct"))
 
         # Agent 7: Pruner Debt Ledger Coverage
         debt_ledger_file = SWARM_DIR / "debt_ledger.json"
@@ -1289,15 +1560,9 @@ def evaluate_swarm_targets(stats, save: bool = True):
             targets["agent_8_critic_agent"]["current_value"] = resilience
             targets["agent_8_critic_agent"]["progress_pct"] = round(resilience, 1)
 
-        # Agent 9: SOTA Trend Hunter RFC Cadence
-        proposals_dir = SWARM_DIR / "proposals"
-        if "agent_9_trend_hunter" in targets and proposals_dir.exists():
-            rfc_files = list(proposals_dir.glob("RFC-*.md"))
-            rfc_count = len(rfc_files)
-            target_val = float(targets["agent_9_trend_hunter"].get("target_value", 4.0) or 4.0)
-            progress = min(100.0, (rfc_count / target_val) * 100.0)
-            targets["agent_9_trend_hunter"]["current_value"] = float(rfc_count)
-            targets["agent_9_trend_hunter"]["progress_pct"] = round(progress, 1)
+        # Agent 9: configured model ids their providers still list.
+        health = (results.get("trend") or {}).get("model_health") or {}
+        _set("agent_9_trend_hunter", health.get("served_pct"))
 
         # Agent 10: Cosmic Theses Count
         chronicles_dir = SWARM_DIR / "universe" / "chronicles"
@@ -1604,6 +1869,7 @@ Review Context:
 
 - Living Memory:
 {current_memory[:1500] if current_memory else 'None'}
+{lessons_prompt_block()}
 
 TASK:
 Produce a comprehensive weekly meeting record adhering strictly to this format:
@@ -1713,50 +1979,76 @@ The swarm evaluates the current architectural posture as **Strong & Maturing**:
     if goals:
         update_swarm_memory(new_goals=goals)
 
+def _write_step_summary(results: dict, target_data: dict) -> None:
+    """Show what each agent measured on the GitHub Actions run page."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    scout = results.get("scout") or {}
+    health = (results.get("trend") or {}).get("model_health") or {}
+    lines = [
+        "## AI Eco swarm run",
+        "",
+        "| Agent | Result |",
+        "|---|---|",
+        f"| Scout blog | {'published' if scout.get('published') else 'not published'}"
+        f" (fidelity {scout.get('fidelity_pct', 'n/a')}%, unverified {len(scout.get('unverified', []))}) |",
+        f"| Portfolio sync | {(results.get('portfolio') or {}).get('pct', 'n/a')}% flagships found |",
+        f"| MCP | {(results.get('mcp') or {}).get('valid', 'n/a')}/{(results.get('mcp') or {}).get('tools', 'n/a')} tools valid |",
+        f"| Readme URLs | {(results.get('readme') or {}).get('live', 'n/a')}/{(results.get('readme') or {}).get('total', 'n/a')} online |",
+        f"| Critic GAP-01 | {(results.get('critic') or {}).get('gap01', 'n/a')} |",
+        f"| Model health | {health.get('found', 0)}/{health.get('checked', 0)} listed; not listed: {', '.join(health.get('missing', [])) or 'none'} |",
+        f"| Fitness | {target_data.get('overall_fitness_score', 'n/a')}% |",
+    ]
+    failed = [k for k, v in results.items() if isinstance(v, dict) and v.get("ok") is False]
+    if failed:
+        lines += ["", f"Agents with warnings: {', '.join(failed)}"]
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    except Exception:
+        pass
+
+
 def main():
     print("🚀 Starting AI Eco Multi-Agent Swarm Orchestrator (10 Agents)")
     print("============================================================")
+    results = {}
 
     # 1. GitHub Scout Agent: Ingest commits & draft dev logs
     print("📡 Running Agent 1: GitHub Scout Agent...")
     stats = fetch_github_stats()
+    results["scout_ingest"] = {"ok": stats is not None}
     if stats:
         # 2. Dashboard Agent: Compute telemetry
         print("📊 Running Agent 2: Dashboard Agent...")
         update_telemetry(stats)
-        generate_blog_draft(stats)
+        results["scout"] = generate_blog_draft(stats)
 
-    # 3. Portfolio Sync Agent
-    run_portfolio_sync(stats)
+    results["portfolio"] = run_portfolio_sync(stats)    # 3
+    results["mcp"] = run_mcp_engineer(stats)            # 4
+    results["docs"] = run_docs_agent(stats)             # 5
+    results["readme"] = run_readme_agent(stats)         # 6
+    results["pruner"] = run_pruner_agent(stats)         # 7
+    results["critic"] = run_critic_agent(stats)         # 8
+    results["trend"] = run_trend_hunter(stats)          # 9
+    results["cosmic"] = run_cosmic_observer(stats)      # 10
 
-    # 4. MCP Engineer Agent
-    run_mcp_engineer(stats)
-
-    # 5. Docs Agent
-    run_docs_agent(stats)
-
-    # 6. Readme Agent
-    run_readme_agent(stats)
-    # 7. Ponytail Pruner Agent
-    run_pruner_agent(stats)
-
-    # 8. Adversarial Bar-Raiser Agent
-    run_critic_agent(stats)
-
-    # 9. SOTA Trend Hunter Agent
-    run_trend_hunter(stats)
-
-    # 10. Cosmic Observer Agent
-    run_cosmic_observer(stats)
-
-    # 11. Swarm Evolutionary Target Evaluation
-    target_data = evaluate_swarm_targets(stats)
+    # 11. Swarm targets from this run's measurements
+    target_data = evaluate_swarm_targets(stats, results=results)
 
     # 12. Swarm Memory & Interaction Loop
     run_daily_swarm_interaction(stats, target_data=target_data)
     run_weekly_swarm_meeting()
 
+    _write_step_summary(results, target_data or {})
+    failed = [k for k, v in results.items() if isinstance(v, dict) and v.get("ok") is False]
     print("============================================================")
-    print("✅ AI Eco Swarm orchestration complete! All 10 agents synced.")
+    if failed:
+        print(f"⚠️ AI Eco Swarm run finished with warnings from: {', '.join(failed)}")
+    else:
+        print("✅ AI Eco Swarm run finished; every agent completed.")
+
+
 if __name__ == "__main__":
     main()

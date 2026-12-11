@@ -18,6 +18,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # The Scout reads recent commits from local git; a depth-1 clone
+          # shows one huge boundary commit instead of the real history.
+          fetch-depth: 50
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -35,6 +39,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }} # production's primary model; lets the model check cover it
           AI_LLM_TIMEOUT: "60.0"
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }} # For fetching repo data
 
