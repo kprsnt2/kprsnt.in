@@ -1,0 +1,30 @@
+{
+  "description": "Questions a visitor or recruiter asks the site chat, with the knowledge-base chunk ids that hold the answer. A question counts as a hit when any expected id is retrieved. Ids come from api/data/portfolio_kb.get_embedding_chunks() and blog_data/*.json (blog-<slug>). Add a question whenever the bot misses something real.",
+  "questions": [
+    {"q": "What is MediFlow?", "expected": ["project-🏥-mediflow-—-autonomous-medica"]},
+    {"q": "Has he done any security research or bug bounties?", "expected": ["project-🛡️-bugagents-—-autonomous-secu", "skills-security"]},
+    {"q": "Where does he work now?", "expected": ["experience-all"]},
+    {"q": "What models has he fine-tuned on AMD MI300X?", "expected": ["project-🔬-brandxy-—-llm-brand-recommen", "resume-project-🔬-brandxy-—-llm-brand-recommen", "project-🧬-drug-discovery-gpt-20b", "blog-fine-tuning-gpt-oss-20b-drug-discovery", "blog-manipulating-llm-recommendations-brand-influence"]},
+    {"q": "Tell me about the job search pipeline", "expected": ["project-🎯-jobagents-—-automated-job-se", "resume-project-🎯-jobagents-—-automated-job-so"]},
+    {"q": "What is mSeat?", "expected": ["project-🎓-mseat-—-mbbs-seat-allocation", "resume-project-🎓-mseat-—-mbbs-seat-allocation"]},
+    {"q": "Which coding CLIs did he benchmark?", "expected": ["project-🧪-prash-—-ai-coding-cli-benchm"]},
+    {"q": "What is MyLocalCLI?", "expected": ["project-💻-mylocalcli-—-local-first-age", "resume-project-mylocalcli-—-local-first-agent", "blog-building-mylocalcli"]},
+    {"q": "How is this website hosted?", "expected": ["project-🤖-this-portfolio-&-its-ai-ecos", "skills-infra"]},
+    {"q": "Does he know BigQuery?", "expected": ["skills-data", "experience-all"]},
+    {"q": "What programming languages does he use?", "expected": ["skills-languages"]},
+    {"q": "Where is he based?", "expected": ["about-prashanth"]},
+    {"q": "What is his education?", "expected": ["about-prashanth"]},
+    {"q": "What is Agent Cosmos?", "expected": ["project-🪐-agent-cosmos-—-multi-agent-d"]},
+    {"q": "Tell me about Project Awakening", "expected": ["project-🌌-project-awakening-—-long-hor"]},
+    {"q": "What is rAsh Score?", "expected": ["project-📊-rash-score-—-multi-model-ai-"]},
+    {"q": "Does he have a Bhagavad Gita app?", "expected": ["project-🙏-geetha-—-bilingual-bhagavad-"]},
+    {"q": "What drug discovery work has he done?", "expected": ["project-🧬-drug-discovery-gpt-20b", "project-pharmagenesis-ai-—-drug-discov", "blog-building-pharmagenesis-ai", "blog-fine-tuning-drug-discovery-llm"]},
+    {"q": "Which LLM providers and models does he work with?", "expected": ["skills-platforms"]},
+    {"q": "Has he written about deploying LLMs on GCP?", "expected": ["blog-deploying-llms-on-gcp"]},
+    {"q": "Does he know Docker and GitHub Actions?", "expected": ["skills-infra"]},
+    {"q": "What is AgentSwarm?", "expected": ["project-⚖️-agentswarm-—-autonomous-mul"]},
+    {"q": "What is his experience with MCP servers?", "expected": ["skills-agentic-ai", "project-🎓-mseat-—-mbbs-seat-allocation", "resume-project-🎓-mseat-—-mbbs-seat-allocation"]},
+    {"q": "Has he built anything for Medicare enrollment audits?", "expected": ["project-🏥-mediflow-—-autonomous-medica", "blog-medicare_multi_agent_enrollment_audit", "blog-zero_tolerance_cms_medicare_audit_ledger"]},
+    {"q": "Can LLM brand recommendations be manipulated?", "expected": ["blog-manipulating-llm-recommendations-brand-influence", "project-🔬-brandxy-—-llm-brand-recommen"]}
+  ]
+}

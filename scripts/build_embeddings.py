@@ -3,6 +3,10 @@
 Build Embeddings for RAG Chat
 Chunks all portfolio data and generates embeddings using OpenAI text-embedding-3-small.
 Saves to chat_data/embeddings.json for retrieval at query time.
+
+Optional: the site chat already retrieves with BM25 and needs no key. When this
+file exists and the server has an OpenAI or NVIDIA key, dense and BM25 rankings
+are fused (api/services/rag.py).
 """
 import sys
 import json
@@ -11,47 +15,16 @@ from pathlib import Path
 from ai_config import get_embedding, OPENAI_EMBEDDING_MODEL
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BASE_DIR / 'api' / 'data'))
-from portfolio_kb import get_embedding_chunks
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+from api.services.rag import build_corpus  # noqa: E402  (same chunks the BM25 index uses)
 
 OUTPUT_DIR = BASE_DIR / "chat_data"
-
-# ============ DATA CHUNKING ============
-
-
-
-def get_blog_chunks():
-    """Load blog post content as chunks."""
-    chunks = []
-    blog_data_dir = BASE_DIR / "blog_data"
-    
-    if blog_data_dir.exists():
-        for json_file in blog_data_dir.glob("*.json"):
-            try:
-                data = json.loads(json_file.read_text(encoding="utf-8"))
-                if data.get("title") and data.get("excerpt"):
-                    text = f"Blog Post: {data['title']}\n{data.get('excerpt', '')}"
-                    if data.get("tags"):
-                        text += f"\nTags: {', '.join(data['tags'])}"
-                    if data.get("insights"):
-                        text += f"\nInsights: {data['insights']}"
-                    chunks.append({
-                        "id": f"blog-{data.get('slug', json_file.stem)}",
-                        "type": "blog",
-                        "title": data["title"],
-                        "text": text[:1000]  # Keep chunks manageable
-                    })
-            except Exception:
-                continue
-    
-    return chunks
 
 
 def build_all_chunks():
     """Build all chunks from portfolio knowledge base + blog data."""
-    chunks = get_embedding_chunks()  # From portfolio_kb.py
-    chunks.extend(get_blog_chunks())  # Blog posts
-    return chunks
+    return build_corpus()
 
 
 # ============ EMBEDDING ============
