@@ -3,7 +3,8 @@
 #          npx wrangler secret put OWNER_EMAIL     (your verified destination inbox)
 #          npx wrangler secret put NOTIFY_SECRET   (same as CHAT_NOTIFY_SECRET on Cloud Run)
 #          npx wrangler deploy
-# Then Email Routing → Routing rules: interview@ and chat@ → "Send to a Worker" → kprsnt-email-bot.
+# Then Email Routing → Routing rules: interview@, chat@, security@ and bp@ → "Send to a Worker" → kprsnt-email-bot.
+# (security@ and bp@ are only forwarded to OWNER_EMAIL; the AI answers interview@ and chat@.)
 name = "kprsnt-email-bot"
 main = "worker.js"
 compatibility_date = "2026-11-01"

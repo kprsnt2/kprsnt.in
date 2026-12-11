@@ -176,3 +176,14 @@ test("/notify contact request with a bad address gets no Reply-To", async () => 
   assert.equal(header(owner[0].raw, "Reply-To"), undefined);
   assert.equal(header(owner[0].raw, "Bcc"), undefined);
 });
+
+test("bp@ and security@ are only forwarded, never answered", async () => {
+  for (const to of ["bp@kprsnt.in", "security@kprsnt.in", "BP@kprsnt.in"]) {
+    const { env, calls } = envWith("x");
+    const { message, sent } = incoming({ to, body: "Hello, a question for Prashanth." });
+    await W.default.email(message, env, {});
+    assert.deepEqual(sent.forwards, ["owner@example.org"], to);
+    assert.equal(sent.replies.length, 0, to);
+    assert.equal(calls.length, 0, to);
+  }
+});

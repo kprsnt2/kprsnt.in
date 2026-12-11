@@ -301,6 +301,7 @@ The Flask app sends no email. Cloudflare handles all of it:
 | `interview@kprsnt.in` | AI answers the sender (via `/api/interview`), owner gets a copy |
 | `chat@kprsnt.in` | AI answers the sender (via `/api/chat_agent`), owner gets a copy |
 | `security@kprsnt.in` | Forwarded to the owner only (no AI) |
+| `bp@kprsnt.in` | Forwarded to the owner only (no AI) |
 | Website chat (`/api/chat`, `/api/chat_agent`, `/api/interview`) | Each question + AI answer is emailed to the owner from `chat@kprsnt.in` (threaded per day) |
 
 The worker is in `cloudflare/email-worker/`. For each mail it asks the bot API,
