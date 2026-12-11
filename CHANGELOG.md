@@ -8,6 +8,17 @@ Automated content updates (swarm memory, daily views, job data) are not listed.
 ## [Unreleased]
 
 ### Added
+- Chat search that works without an embeddings file: keyword (BM25) search
+  over the portfolio facts and blog posts, merged with embedding search when
+  `chat_data/embeddings.json` exists. `/api/chat` and the site chat widget
+  now give the model the facts that match the question, and a 25-question
+  retrieval eval (`scripts/eval_rag.py`) guards the quality.
+- Daily agent swarm checks: the GitHub Scout ignores the swarm's own commits,
+  a blog draft that cites commits or projects not in the day's activity is
+  retried once and then held back, caught mistakes are kept in
+  `ecosystem_swarm/lessons.md` for later runs, configured model names are
+  checked against each provider's model list, and the swarm's scores come
+  from what each run measured.
 - Content license: posts, resume and case-study text, data and images are
   CC BY 4.0 (`LICENSE-CONTENT`); code stays MIT. Shown in the site footer.
 - security@kprsnt.in as the private contact for security and Code of Conduct
