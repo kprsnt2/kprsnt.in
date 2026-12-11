@@ -66,9 +66,9 @@ except ImportError:
     from services.insights import generate_jobs_insight
 
 try:
-    from api.services.rag import _load_embeddings, retrieve_chunks
+    from api.services.rag import retrieve as rag_retrieve, format_context as rag_format_context
 except ImportError:
-    from services.rag import _load_embeddings, retrieve_chunks
+    from services.rag import retrieve as rag_retrieve, format_context as rag_format_context
 
 try:
     from api.services.vault import load_vault, vault_search
@@ -2005,21 +2005,12 @@ def api_chat():
         if len(query) > 500:
             return jsonify({'error': 'Question too long. Keep it under 500 characters.'}), 400
 
-        embeddings_data = _load_embeddings()
-        top_chunks = []
-
-        if embeddings_data:
-            query_embedding = get_embedding(query)
-
-            if query_embedding:
-                top_chunks = retrieve_chunks(query_embedding, embeddings_data, top_k=5)
-            else:
-                logging.warning("Embedding generation failed; using static chat context")
-
-            context = "\n\n".join([
-                f"[{c['type'].upper()}: {c['title']}] (relevance: {score:.2f})\n{c['text']}"
-                for score, c in top_chunks
-            ])
+        # BM25 over the portfolio knowledge base always works (no key needed);
+        # dense embeddings are fused in only when chat_data/embeddings.json and
+        # an embedding key both exist.
+        top_chunks, retrieval_mode = rag_retrieve(query, top_k=5, embed_fn=get_embedding)
+        if top_chunks:
+            context = rag_format_context(top_chunks)
         else:
             context = get_chat_context()
 
@@ -2058,7 +2049,8 @@ Assistant:"""
         _notify_owner('site chat (/api/chat)', query, answer.strip(), request.headers)
         return jsonify({
             'answer': answer.strip(),
-            'chunks_used': len(top_chunks) if embeddings_data else 0
+            'chunks_used': len(top_chunks),
+            'retrieval': retrieval_mode,
         })
 
     except Exception as e:
@@ -2541,7 +2533,14 @@ def api_chat_agent():
             return res, 400
 
         message = message[:4000]
-        ai_response = get_ai_response(message, agent_type="chat", history=history) if get_ai_response else "Service temporarily unavailable."
+        # Put the passages that match this question at the top of the prompt,
+        # ahead of the full static portfolio context the bot already gets.
+        try:
+            hits, _mode = rag_retrieve(message[:500], top_k=4)
+            relevant = rag_format_context(hits) if hits else ""
+        except Exception:
+            relevant = ""
+        ai_response = get_ai_response(message, agent_type="chat", history=history, relevant_context=relevant) if get_ai_response else "Service temporarily unavailable."
         _notify_owner('site chat (/api/chat_agent)', message, ai_response, request.headers)
 
         res = jsonify({"response": ai_response, "answer": ai_response})

@@ -87,10 +87,22 @@ _CONTACT_NOTE = (
 )
 
 
-def get_ai_response(message: str, agent_type: str = "interview", history: List[Dict[str, str]] = None) -> str:
-    """Get an AI reply through the provider chain in ai_config."""
+def get_ai_response(message: str, agent_type: str = "interview", history: List[Dict[str, str]] = None,
+                    relevant_context: str = "") -> str:
+    """Get an AI reply through the provider chain in ai_config.
+
+    ``relevant_context`` is the retrieved passages for this question
+    (api/services/rag.py). They are added after the skill rules and the full
+    portfolio data, marked as the facts that match this question.
+    """
     try:
         system_prompt = get_system_prompt(agent_type) + _CONTACT_NOTE
+        if relevant_context:
+            system_prompt += (
+                "\n## Most relevant facts for this question (retrieved)\n"
+                "Prefer these when answering. They come from the portfolio data above.\n\n"
+                + relevant_context + "\n"
+            )
 
         # History is client-supplied: keep only bounded user/assistant text turns.
         messages = clean_chat_history(history, message)

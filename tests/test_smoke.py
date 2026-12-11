@@ -277,7 +277,8 @@ def test_bots_reply_over_http_and_never_send_email(client, monkeypatch):
             body = response.get_json()
             assert body["response"] == "hello"
             assert "email_sent" not in body and "from" not in body
-    assert all(set(k) <= {"agent_type", "history"} for k in calls)
+    # relevant_context is retrieved portfolio text (api/services/rag.py), not an email field.
+    assert all(set(k) <= {"agent_type", "history", "relevant_context"} for k in calls)
 
     for removed in ("send_reply_email", "notify_owner", "send_resume_to_user", "RESUME_TOOL"):
         assert not hasattr(bot_utils, removed), removed
