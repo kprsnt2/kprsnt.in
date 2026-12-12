@@ -1,0 +1,51 @@
+{
+  "checked_at": "2026-12-12T13:41:41.307305",
+  "providers": {
+    "openai": {
+      "status": "checked",
+      "configured": [
+        "gpt-5.4-mini",
+        "text-embedding-3-small"
+      ],
+      "not_listed": []
+    },
+    "gemini": {
+      "status": "checked",
+      "configured": [
+        "gemini-flash-latest"
+      ],
+      "not_listed": []
+    },
+    "nvidia": {
+      "status": "checked",
+      "configured": [
+        "deepseek-ai/deepseek-v4.1-flash",
+        "z-ai/glm-5.3-flash",
+        "moonshotai/kimi-k3",
+        "nvidia/nv-embedqa-e5-v5"
+      ],
+      "not_listed": [
+        "deepseek-ai/deepseek-v4.1-flash",
+        "moonshotai/kimi-k3",
+        "nvidia/nv-embedqa-e5-v5"
+      ]
+    },
+    "groq": {
+      "status": "checked",
+      "configured": [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b"
+      ],
+      "not_listed": []
+    }
+  },
+  "missing": [
+    "nvidia:deepseek-ai/deepseek-v4.1-flash",
+    "nvidia:moonshotai/kimi-k3",
+    "nvidia:nvidia/nv-embedqa-e5-v5"
+  ],
+  "checked": 10,
+  "found": 7,
+  "served_pct": 70.0
+}

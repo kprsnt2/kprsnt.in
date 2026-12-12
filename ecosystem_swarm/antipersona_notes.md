@@ -1,15 +1,15 @@
 # Adversarial Antipersona Agent: Architectural Red-Team Notes
-*Audited: 2026-12-11 13:41:17 | Agent: Agent 8 (Adversarial Bar-Raiser / Antipersona) | Skill: Architecture Stress-Testing & Gap Analysis*
+*Audited: 2026-12-12 13:41:41 | Agent: Agent 8 (Adversarial Bar-Raiser / Antipersona) | Skill: Architecture Stress-Testing & Gap Analysis*
 
 ## Role & Operating Philosophy
 The **Antipersona Agent** acts as the swarm's adversarial red-team stress-tester. While builder agents optimize for features and velocity, the Antipersona relentlessly probes for catastrophic failure modes, cold-start timeouts, quota starvation, and hidden dependencies.
 
-## 1. Container Cold Starts & LLM Latency Budgets (Cloudflare Container)
-- **Live Verification**: Failed (LLM_TIMEOUT=60.0s exceeds 8.0s)
-- **Invariant Required**: All external API calls in serverless routes must enforce hard 8-second timeouts with instant fallback to cached constants or static context.
+## 1. Container Cold Starts & LLM Latency Budgets (Cloud Run)
+- **Live Verification**: Passed (AI_LLM_TIMEOUT=20s x 8 provider calls = 160s worst case vs 300s Cloud Run timeout)
+- **Invariant Required**: The worst-case walk through the LLM fallback chain must finish inside the Cloud Run request timeout.
 
 ## 2. FastMCP Transport Isolation (Stdio & SSE)
-- **Live Verification**: Passed (16 FastMCP tools responsive, JSON-RPC 2.0 valid)
+- **Live Verification**: Passed (17 FastMCP tools responsive, JSON-RPC 2.0 valid)
 - **Invariant Required**: Stdio transport verified. All informational logging redirected to `sys.stderr` or file-based logging.
 
 ## 3. API Quota Blackouts & Offline Degradation
