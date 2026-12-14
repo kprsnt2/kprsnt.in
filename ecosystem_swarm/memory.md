@@ -1,6 +1,6 @@
 # AI Eco Swarm: Living Memory Stream
 
-*Last Consolidated: 2026-12-13 | Protocol: MCP 2025-11-25 | Swarm Size: 10 Agents*
+*Last Consolidated: 2026-12-14 | Protocol: MCP 2025-11-25 | Swarm Size: 10 Agents*
 
 ---
 
@@ -71,9 +71,9 @@
 ---
 
 ## 🎯 Active Weekly Focus & Strategic Roadmap
-*(Updated via Weekly Swarm Alignment Council on 2026-12-07)*
+*(Updated via Weekly Swarm Alignment Council on 2026-12-14)*
 
-1. **Goal 1: Separate Signal from Sync**: Reduce noise in the core repo by distinguishing durable product changes from generated swarm-memory refreshes. Introduce clearer artifact classification so engineering progress is easier to audit week over week.
-2. **Goal 2: Harden the MCP Edge**: Expand protocol-layer resilience with explicit fallback paths, stricter request validation, and clearer error reporting across Stdio, HTTP, and SSE transports. This should improve reliability under partial failure or traffic anomalies.
-3. **Goal 3: Improve Telemetry Fidelity**: Refine telemetry schemas and summaries so daily and weekly reports capture higher-value engineering signals, including repo-level deltas, failure modes, and deployment health. Aim for more actionable observability rather than broad status repetition.
-4. **Goal 4: Ship One User-Facing Increment**: Balance maintenance work with a visible product improvement in the host application. Prioritize a small, well-scoped enhancement that demonstrates the value of the swarm pipeline beyond synchronization and documentation upkeep.
+1. **Goal 1: Fix the Model Configuration Drift**: Update `api/ai_config.py` to replace deprecated NVIDIA model references with currently supported alternatives. This should be treated as a priority hardening task because it directly affects runtime reliability and downstream agent execution.
+2. **Goal 2: Validate MCP Surface Completeness**: Review the newly expanded MCP protocol tooling and confirm all exposed methods, transports, and schema expectations are documented and regression-tested. The goal is to ensure the protocol layer remains stable as the swarm’s interface footprint grows.
+3. **Goal 3: Strengthen Telemetry Guardrails**: Add or refine checks that distinguish true inactivity from ingestion failures, and ensure weekly summaries can continue to trust the zero-commit signal. This will preserve confidence in the swarm’s empirical reporting during maintenance windows.
+4. **Goal 4: Convert Maintenance Wins into Visible Delivery**: Identify one user-facing or workflow-visible improvement that can be shipped from the current stable base. The week’s maintenance posture is a good opportunity to turn operational stability into a measurable product increment.
