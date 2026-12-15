@@ -1,14 +1,5 @@
 [
   {
-    "index": 46,
-    "timestamp": "2026-10-28T03:59:39.796973Z",
-    "prev_hash": "6bdfc5a5ead0d0391fbf19e2252191dc0f5054f9b6b0e3e6bf6050793a52bf86",
-    "hash": "7cc8f72a574ed1ee4d46135e5e4e73853cad61e5a35edb93e5274d194df322ae",
-    "event": "DAILY_SWARM_CONSENSUS",
-    "actor": "SwarmCouncil",
-    "payload_summary": "2026-10-28"
-  },
-  {
     "index": 47,
     "timestamp": "2026-10-29T04:23:10.522882Z",
     "prev_hash": "7cc8f72a574ed1ee4d46135e5e4e73853cad61e5a35edb93e5274d194df322ae",
@@ -898,5 +889,14 @@
     "event": "WEEKLY_COUNCIL_MEETING",
     "actor": "AlignmentCouncil",
     "payload_summary": "2026-W51"
+  },
+  {
+    "index": 146,
+    "timestamp": "2026-12-15T18:19:39.676466Z",
+    "prev_hash": "3c252a9f71cd1da9fd88701fabc0aa5520b8687be18715c5c96a507eacd57284",
+    "hash": "21fdc605b642629671ec7fd8b223b3f57b6a6293b0ae7a3c83326f90854c0b71",
+    "event": "DAILY_SWARM_CONSENSUS",
+    "actor": "SwarmCouncil",
+    "payload_summary": "2026-12-15"
   }
 ]
