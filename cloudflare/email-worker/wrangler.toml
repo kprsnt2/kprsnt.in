@@ -7,10 +7,17 @@
 # (security@ and bp@ are only forwarded to OWNER_EMAIL; the AI answers interview@ and chat@.)
 name = "kprsnt-email-bot"
 main = "worker.js"
-compatibility_date = "2026-11-01"
+compatibility_date = "2026-11-26"
 # Gives the worker a https://kprsnt-email-bot.<you>.workers.dev URL for POST /notify
 # (set that URL + /notify as CHAT_NOTIFY_URL on Cloud Run).
 workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
 
 [vars]
 API_BASE = "https://kprsnt.in"
