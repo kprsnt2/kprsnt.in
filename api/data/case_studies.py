@@ -254,11 +254,11 @@ PROJECT_CASE_STUDIES: Dict[str, Dict[str, Any]] = {
         "why_mentioned": "Evidence of self-operating agent infrastructure: scheduled agents, bounded memory, and a standards-compatible MCP surface.",
         "problem_statement": "A portfolio goes stale quickly. Keeping telemetry, commit history and changelogs current by hand is exactly the kind of work an agent swarm should do unattended.",
         "initial_struggle": "Keeping persistent 'living memory' from growing without bound across daily scheduled runs while preserving context continuity.",
-        "technical_architecture": "10 specialised agents coordinated by GitHub Actions daily, with living memory compacted under a 4,000-word ceiling, exposed over FastMCP (JSON-RPC 2.0 and SSE).",
+        "technical_architecture": "10 specialised agents coordinated by GitHub Actions daily, with deterministic living-memory compaction under a 4,000-word ceiling (keeps permanent numbered rules and non-dated sections untouched, deduplicates dated bullets, retains the 10 newest dated bullets, evicts oldest first above 4,000 words, and archives evicted bullets to memory_archive/YYYY-MM.md), compact skills/ library, state/feedback.md, outbox/ dedupe, and single-clock auto-evolve, exposed over FastMCP (JSON-RPC 2.0 and SSE).",
         "measurable_outcomes": [
             "10 swarm agents running daily.",
             "15+ MCP tools and 5 resources over Stdio and HTTP/SSE.",
-            "Living memory held under a 4,000-word bound.",
+            "Living memory held under a 4,000-word bound via deterministic compaction (keep permanent rules + 10 newest unique dated bullets; archive evicted bullets to memory_archive/YYYY-MM.md).",
             "Fitness score 83.4% as reported on kprsnt.in/ecosystem.",
         ],
         "tech_stack": ["Python", "Multi-Agent swarm", "FastMCP", "GitHub Actions", "Living memory"],

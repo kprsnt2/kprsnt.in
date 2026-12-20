@@ -53,7 +53,7 @@ jobs:
               p = Path(directory)
               if not p.exists():
                   return
-              files = sorted([f for f in p.iterdir() if f.is_file()], key=lambda x: x.stat().st_mtime, reverse=True)
+              files = sorted([f for f in p.iterdir() if f.is_file()], key=lambda x: x.name, reverse=True)
               for f in files[keep:]:
                   try:
                       f.unlink()
@@ -65,13 +65,18 @@ jobs:
           prune_dir("AI_Eco_Blogs", 90)
           print("Retention pruning complete.")
           '
+      - name: Validate swarm self-evolution & tests
+        run: |
+          pip install pytest
+          python -c "from pathlib import Path; from scripts.swarm_evolution import validate_skills; errs = validate_skills(Path('ecosystem_swarm')); assert not errs, errs; print('Skills OK')"
+          pytest tests/test_ecosystem.py tests/test_swarm_upgrades.py tests/test_swarm_evolution.py -q
       - name: Commit ecosystem updates
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
           # Stage generated files first (agents leave unstaged changes that block rebase)
-          git add AI_Eco_Blogs/ blog_inputs/ job_data/ ecosystem_swarm/
+          git add AI_Eco_Blogs/ job_data/ ecosystem_swarm/
 
           # Commit local changes before syncing
           if ! git diff --cached --quiet; then

@@ -716,6 +716,7 @@ def load_all_blog_posts():
                     post['excerpt'] = _make_blog_excerpt(md_content) or post.get('insights', 'Read more...')
                 if not post.get('tags'):
                     post['tags'] = ['Technology']
+                post['source'] = 'markdown'
                 posts.append(post)
                 seen_slugs.add(slug)
             except Exception as e:
@@ -734,6 +735,7 @@ def load_all_blog_posts():
                             continue
                         if not post.get('category'):
                             post['category'] = 'Technology'
+                        post['source'] = 'json'
                         posts.append(post)
                         seen_slugs.add(post['slug'])
             except (json.JSONDecodeError, IOError) as e:
@@ -767,11 +769,11 @@ _MIN_ESSAY_WORDS = 200
 
 
 def _essay_posts():
-    """Hand-written articles for /blog: pinned first, then newest first.
+    """Main blog articles from blog_inputs/ and blog_data/: pinned first, then newest first.
 
-    The daily AI Eco dev logs are deliberately not here. They have their own
-    archive at /aie/blogs; mixed in, 70+ near-identical logs buried the
-    articles a visitor actually came to read.
+    AI Eco daily dev logs (AI_Eco_Blogs/) are excluded here and live only in
+    their own archive at /aie/blogs so they never bury or get confused with
+    the main blog posts.
     """
     essays = []
     for post in load_all_blog_posts():
@@ -811,7 +813,7 @@ def blog():
     posts = _essay_posts()
     categories = sorted(set(p.get('category', 'Technology') for p in posts))
     return render_template('blog.html', posts=posts, categories=categories,
-                           pinned=_PINNED_ESSAYS, dev_log_count=len(load_ai_eco_blogs()))
+                           pinned=_PINNED_ESSAYS)
 
 @app.route('/blog/<slug>')
 def blog_post(slug):
@@ -858,7 +860,7 @@ def api_blogs():
     category = request.args.get('category', '').strip()
     tag = request.args.get('tag', '').strip()
     query = request.args.get('query', '').strip().lower()
-    include_aie = request.args.get('include_aie', 'true').lower() in ('true', '1')
+    include_aie = request.args.get('include_aie', 'false').lower() in ('true', '1')
 
     posts = load_all_blog_posts()
     if include_aie:
@@ -875,6 +877,8 @@ def api_blogs():
             searchable = f"{p.get('title', '')} {p.get('excerpt', '')} {' '.join(p.get('tags', []))}".lower()
             if query not in searchable:
                 continue
+        is_aie = p.get('category') == 'AI Eco'
+        prefix = '/aie/blog/' if is_aie else '/blog/'
         filtered.append({
             "slug": p.get('slug'),
             "title": p.get('title'),
@@ -883,8 +887,8 @@ def api_blogs():
             "tags": p.get('tags', []),
             "author": p.get('author'),
             "excerpt": p.get('excerpt'),
-            "url": f"https://kprsnt.in/blog/{p.get('slug')}",
-            "is_aie": p.get('category') == 'AI Eco'
+            "url": f"https://kprsnt.in{prefix}{p.get('slug')}",
+            "is_aie": is_aie
         })
     return jsonify({"count": len(filtered), "blogs": filtered}), 200
 
@@ -898,6 +902,7 @@ def api_blog_detail(slug):
     post = next((p for p in all_posts if p.get('slug') == slug), None)
     if not post:
         return jsonify({"error": f"Blog post '{slug}' not found"}), 404
+    prefix = '/aie/blog/' if post.get('category') == 'AI Eco' else '/blog/'
     return jsonify({
         "slug": post.get('slug'),
         "title": post.get('title'),
@@ -908,7 +913,7 @@ def api_blog_detail(slug):
         "excerpt": post.get('excerpt'),
         "insights": post.get('insights'),
         "content_html": post.get('content'),
-        "url": f"https://kprsnt.in/blog/{slug}"
+        "url": f"https://kprsnt.in{prefix}{slug}"
     }), 200
 
 
@@ -1832,20 +1837,15 @@ def _rss_pubdate(date_str):
 
 @app.route('/feed.xml')
 def feed_xml():
-    """RSS 2.0 feed for the blog and the AI Eco dev logs.
-
-    The site shipped 90+ posts with no feed at all, so nothing was
-    subscribable; this is the cheapest distribution win available.
-    """
+    """RSS 2.0 feed for the main blog (blog_inputs/ and blog_data/, excluding AI Eco dev logs)."""
     from xml.sax.saxutils import escape
 
     entries = []
-    for post in _essay_posts() + load_ai_eco_blogs():
+    for post in _essay_posts():
         slug = post.get('slug')
         if not slug:
             continue
-        prefix = '/aie/blog/' if post.get('category') == 'AI Eco' else '/blog/'
-        url = f"https://kprsnt.in{prefix}{slug}"
+        url = f"https://kprsnt.in/blog/{slug}"
         entries.append((_parse_blog_date(post.get('date', '')), post, url))
     entries.sort(key=lambda e: e[0], reverse=True)
     entries = entries[:40]
@@ -1854,7 +1854,7 @@ def feed_xml():
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
         '  <channel>',
-        '    <title>kprsnt.in — Blog &amp; AI Eco Dev Logs</title>',
+        '    <title>kprsnt.in — Blog</title>',
         '    <link>https://kprsnt.in/blog</link>',
         '    <description>Engineering notes from Prashanth Kumar Kadasi: autonomous '
         'multi-agent runtimes, LLM evaluation, data engineering.</description>',

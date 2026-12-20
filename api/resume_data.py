@@ -189,7 +189,7 @@ RESUME_DATA_AI_ENGINEER = {
         {
             "name": "🤖 AI Eco — Autonomous 10-Agent Swarm & FastMCP Server",
             "tech": "Python, multi-agent swarms, FastMCP, GitHub Actions, living memory",
-            "desc": "Autonomous 10-agent swarm running daily scheduled pipelines to ingest commits, compute telemetry and evaluate fitness benchmarks (83.4% fitness score), exposing real-time portfolio tools over MCP via JSON-RPC 2.0 and SSE with 15+ tools and 5 resources. Living memory is compacted and bounded below 4,000 words so the swarm's context does not grow without limit.",
+            "desc": "Autonomous 10-agent swarm running daily scheduled pipelines to ingest commits, compute telemetry and evaluate fitness benchmarks (83.4% fitness score), exposing real-time portfolio tools over MCP via JSON-RPC 2.0 and SSE with 15+ tools and 5 resources. Living memory uses deterministic rule-based compaction under 4,000 words (preserves permanent rules and non-dated sections, deduplicates dated bullets, retains the 10 newest dated bullets, evicts oldest first above 4,000 words, and archives evicted bullets to memory_archive/YYYY-MM.md).",
             "url": "https://kprsnt.in/ecosystem",
             "github": "https://github.com/kprsnt2/kprsnt.in"
         },

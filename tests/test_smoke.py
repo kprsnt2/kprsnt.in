@@ -177,11 +177,34 @@ def test_every_case_study_renders(client):
 def test_blog_lists_articles_not_agent_logs(client):
     html = client.get("/blog").data.decode("utf-8")
     assert "/blog/BLOG_MODEL_VS_CLI" in html
+    assert "/blog/2026-12-16-prash-agents-local-multi-agent-hub" in html
+    # Both blog_inputs/ and blog_data/ show on /blog.
+    assert "/blog/cricket-group-stage-cwct20" in html
+    assert "/blog/manipulating-llm-recommendations-brand-influence" in html
+    # AI Eco dev logs stay completely off /blog (only the footer link remains).
     assert "/blog/github-activity-" not in html
     assert "/aie/blog/github-activity-" not in html
+    assert "agent dev log archive" not in html
     # Unlisted posts stay reachable by URL.
     assert 'href="/blog/sample"' not in html
     assert client.get("/blog/sample").status_code == 200
+
+
+def test_feed_and_api_exclude_ai_eco_by_default(client):
+    feed = client.get("/feed.xml").data.decode("utf-8")
+    assert "/blog/BLOG_MODEL_VS_CLI" in feed
+    assert "/blog/cricket-group-stage-cwct20" in feed
+    assert "/aie/blog/github-activity-" not in feed
+
+    default_api = client.get("/api/blogs").get_json()
+    slugs = {b["slug"] for b in default_api["blogs"]}
+    assert "BLOG_MODEL_VS_CLI" in slugs
+    assert "cricket-group-stage-cwct20" in slugs
+    assert not any(b["is_aie"] for b in default_api["blogs"])
+
+    with_aie = client.get("/api/blogs?include_aie=true").get_json()
+    aie_items = [b for b in with_aie["blogs"] if b["is_aie"]]
+    assert aie_items and aie_items[0]["url"].startswith("https://kprsnt.in/aie/blog/")
 
 
 def test_agent_log_has_one_url(client):

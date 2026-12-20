@@ -21,13 +21,13 @@ def OpenAI(*args, **kwargs):
 # ============================================
 
 # Primary: NVIDIA (via OpenAI-compatible API)
-NVIDIA_MODEL = "deepseek-ai/deepseek-v4.1-flash"
+NVIDIA_MODEL = "minimaxai/minimax-m3.1-flash"
 NVIDIA_FALLBACK_MODELS = [
     "z-ai/glm-5.3-flash",
-    "moonshotai/kimi-k3",
+    "moonshotai/kimi-k3.1-pro",
 ]
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
-NVIDIA_EMBEDDING_MODEL = "nvidia/nv-embedqa-e5-v5"
+NVIDIA_EMBEDDING_MODEL = "nvidia/nv-embedqa-mistral-7b-v2"
 
 # Backup: Groq (via OpenAI-compatible API)
 GROQ_MODEL = "openai/gpt-oss-120b"
@@ -94,8 +94,13 @@ def get_gemini_client(timeout=None):
 # LLM CALL HELPERS
 # ============================================
 
+LAST_USED_MODEL = None
+
+
 def call_llm(prompt, system_prompt=None, json_mode=False, temperature=0.7, model=None, timeout=None):
-    """Call LLM: NVIDIA → Groq → OpenAI fallback chain."""
+    """Call LLM: OpenAI → Gemini → NVIDIA → Groq fallback chain."""
+    global LAST_USED_MODEL
+    LAST_USED_MODEL = None
     effective_timeout = timeout or LLM_TIMEOUT
     messages = []
     if system_prompt:
@@ -114,6 +119,7 @@ def call_llm(prompt, system_prompt=None, json_mode=False, temperature=0.7, model
     if openai:
         try:
             r = openai.chat.completions.create(model=OPENAI_MODEL, timeout=effective_timeout, **kwargs)
+            LAST_USED_MODEL = f"openai:{OPENAI_MODEL}"
             return r.choices[0].message.content
         except Exception as e:
             print(f"[OpenAI] Failed: {e}")
@@ -123,6 +129,7 @@ def call_llm(prompt, system_prompt=None, json_mode=False, temperature=0.7, model
     if gemini:
         try:
             r = gemini.chat.completions.create(model=GEMINI_MODEL, timeout=effective_timeout, **kwargs)
+            LAST_USED_MODEL = f"gemini:{GEMINI_MODEL}"
             return r.choices[0].message.content
         except Exception as e:
             print(f"[Gemini {GEMINI_MODEL}] Failed: {e}")
@@ -133,16 +140,18 @@ def call_llm(prompt, system_prompt=None, json_mode=False, temperature=0.7, model
         for m in [model or NVIDIA_MODEL] + NVIDIA_FALLBACK_MODELS:
             try:
                 r = nvidia.chat.completions.create(model=m, timeout=effective_timeout, **kwargs)
+                LAST_USED_MODEL = f"nvidia:{m}"
                 return r.choices[0].message.content
             except Exception as e:
                 print(f"[NVIDIA {m}] Failed: {e}")
 
-    # 3. Groq (last resort)
+    # 4. Groq (last resort)
     groq = get_groq_client(timeout=effective_timeout)
     if groq:
         for m in [GROQ_MODEL] + GROQ_FALLBACK_MODELS:
             try:
                 r = groq.chat.completions.create(model=m, timeout=effective_timeout, **kwargs)
+                LAST_USED_MODEL = f"groq:{m}"
                 return r.choices[0].message.content
             except Exception as e:
                 print(f"[Groq {m}] Failed: {e}")
@@ -151,7 +160,7 @@ def call_llm(prompt, system_prompt=None, json_mode=False, temperature=0.7, model
 
 
 def call_llm_with_history(messages, system_prompt=None, json_mode=False, temperature=0.7, model=None, tools=None, tool_choice=None, timeout=None):
-    """Call LLM with full message history (for chat). NVIDIA → Groq → OpenAI."""
+    """Call LLM with full message history (for chat). OpenAI → Gemini → NVIDIA → Groq."""
     effective_timeout = timeout or LLM_TIMEOUT
     full_messages = []
     if system_prompt:

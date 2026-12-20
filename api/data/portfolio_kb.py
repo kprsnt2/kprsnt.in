@@ -185,7 +185,7 @@ KEY_ACHIEVEMENTS = [
     "Built AgentSwarm, an autonomous multi-agent research arena whose 35/35 hash-chained ledgers live outside the agents' writable directory; measured 0 oracle violations across 1,254 tool calls and 0 of 2 self-assessing agents overclaimed, across 34 runs in 9 research domains",
     "Commissioned an independent numerical audit that verified 22 of 25 quantitative claims exactly; the audit's own verdict is B+ / not publication-grade without that numerical audit — recorded honestly rather than hidden",
     "Built BugAgents, two autonomous security research agents that produced 8 findings across 14 vulnerability classes (5 High/Critical) with reproducing proof-of-concepts behind a submission gate that promoted 2 reports and refused 34 unverified candidates; none are disclosed or scored",
-    "Architected AI Eco, a 10-agent swarm running daily via GitHub Actions with living-memory compaction under 4,000 words, exposing 15+ MCP tools and 5 resources",
+    "Architected AI Eco, a 10-agent swarm running daily via GitHub Actions with deterministic living-memory compaction under 4,000 words (keeps numbered permanent rules and non-dated sections untouched, deduplicates dated bullets under Learned Engineering Patterns, retains the 10 newest dated bullets, evicts oldest first above 4,000 words, and archives evicted bullets to memory_archive/YYYY-MM.md; not LLM summarization), plus compact skills/, state/feedback.md, outbox/ dedupe, and single-clock auto-evolve, exposing 15+ MCP tools and 5 resources",
     "Fine-tuned GPT-OSS-20B on AMD MI300X to quantify and steer brand recommendation bias: 76.5% after fine-tuning vs 25.5% baseline (+51%), published on Hugging Face",
     "Developed MyLocalCLI, a local-first agentic coding assistant published on npm as 'mylocalcli' (v4.0.2) with 8 documented providers, 42 built-in tools, 38 dynamic skills and 5 sub-agents",
     "Built rAsh Score (rashscore.live), a live multi-model AI brand-visibility index tracking 300 brands across 20 industry cohorts on 4 dimensions, queried across ChatGPT, Gemini, Claude and Groq with daily GitHub Actions pipelines into Turso and a Next.js dashboard",
@@ -463,6 +463,32 @@ Uses AI not just professionally but for family life — birthday apps for his ki
         "type": "about",
         "title": "Key Achievements",
         "text": "Key Achievements:\n" + "\n".join(f"- {a}" for a in KEY_ACHIEVEMENTS)
+    })
+
+    # AI Eco memory compaction & retention rules chunk (grounds specific questions)
+    chunks.append({
+        "id": "aieco-memory-compaction",
+        "type": "project",
+        "title": "AI Eco Living Memory Compaction & Retention Rules",
+        "text": (
+            "AI Eco caps persistent living memory (ecosystem_swarm/memory.md) at 4,000 words "
+            "using deterministic rule-based compaction in scripts/swarm_evolution.py (NOT LLM summarization). "
+            "Compaction triggers when memory.md exceeds 4,000 words, when dated bullets under "
+            "'Learned Engineering Patterns' exceed 12, or during auto-evolve (consolidate=True). "
+            "Specific retention rules during compaction: "
+            "(1) Permanent rules preserved: all numbered/non-dated rules under 'Learned Engineering Patterns' "
+            "and all other sections (Architecture, Constraints, Bottlenecks, Weekly Focus) are kept untouched. "
+            "(2) Exact deduplication: duplicate '- **YYYY-MM-DD**: ...' dated bullets are collapsed to one copy. "
+            "(3) Newest-10 window: unique dated bullets are sorted newest-first by ISO date and capped at the "
+            "10 most recent bullets. "
+            "(4) Hard 4,000-word fallback: if total words still exceed 4,000, remaining dated bullets are evicted "
+            "oldest-first (and state/feedback.md flags over_budget_permanent if non-dated sections alone exceed 4,000 words). "
+            "(5) Lossless archival: evicted dated bullets are appended (deduplicated) to "
+            "ecosystem_swarm/memory_archive/YYYY-MM.md. "
+            "Separately, ecosystem_swarm/lessons.md is capped at 15 entries (deduped by mistake key, newest first; "
+            "top 8 injected into prompts), and lessons seen >= 2 times in 14 days are promoted into compact "
+            "ecosystem_swarm/skills/<slug>/SKILL.md files (<150 lines) during single-clock auto-evolve."
+        )
     })
 
     return chunks

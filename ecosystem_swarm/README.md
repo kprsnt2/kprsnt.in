@@ -37,7 +37,17 @@ graph TD
 ### 2. Tier 2: Persistent Swarm Memory (`ecosystem_swarm/memory.md`)
 - **Cadence**: Continuous living document.
 - **Format**: Markdown with structured sections (Architecture, Learned Patterns, Active Constraints, Recurring Bottlenecks, Active Weekly Focus).
-- **Compaction Rule**: When the file approaches the context ceiling (>4,000 words), low-entropy daily logs are consolidated into core engineering heuristics.
+- **Compaction Rule (Deterministic, NOT LLM Summarization)**: Implemented in `scripts/swarm_evolution.py` and triggered when `memory.md` exceeds `4,000` words, dated bullets under `Learned Engineering Patterns` exceed `12`, or `consolidate=True` / auto-evolve runs:
+  1. Keep all numbered permanent rules under `Learned Engineering Patterns` and all other sections (Architecture, Active Constraints, Recurring Bottlenecks, Weekly Focus) untouched.
+  2. Collapse exact duplicate `- **YYYY-MM-DD**: ...` dated bullets to one copy.
+  3. Sort unique dated bullets newest-first by ISO date and retain the **10 most recent**.
+  4. If total words still exceed `4,000`, evict remaining dated bullets oldest-first (and flag `over_budget_permanent` in `state/feedback.md` if non-dated sections alone exceed `4,000` words).
+  5. Archive evicted dated bullets (deduplicated) to `ecosystem_swarm/memory_archive/YYYY-MM.md`.
+- **Self-Evolution Layer (adapted from pRAshAgents)**:
+  - `ecosystem_swarm/skills/<slug>/SKILL.md` (+ `CHANGELOG.md`): compact (<150 lines) trigger-indexed skills with pre-commit validation and rollback on error.
+  - `ecosystem_swarm/state/runs.jsonl`, `feedback.md`, `team-status.md`: 14-day telemetry (actual model/provider used, warnings, Scout blocks, outbox dedupe rejections, recurring lesson promotion candidates `>= 2x`).
+  - `ecosystem_swarm/outbox/` (+ `processed/`): schema-validated file handoffs with double deduplication (explicit `dedupe_key`, normalized URL, or topic Jaccard `>= 0.75`).
+  - Single-clock auto-evolve (`after_tasks=7`, `min_hours=24`, `max_days=7`, `only_if_changed`).
 - **Availability**: Read directly during agent runs and exposed over MCP via `eco://swarm/memory`.
 
 ### 3. Tier 3: Weekly Strategic Council (`ecosystem_swarm/weekly_meetings/`)

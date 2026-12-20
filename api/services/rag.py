@@ -109,6 +109,10 @@ _QUERY_EXPANSIONS = {
     'college': ['education'],
     'contact': ['email', 'interview'],
     'hire': ['interview', 'target', 'role'],
+    'compaction': ['memory', 'retention', 'archive', 'bullets'],
+    'compact': ['memory', 'compaction', 'retention'],
+    'retention': ['memory', 'compaction', 'keep', 'rules'],
+    'persistent': ['memory', 'living', 'compaction'],
 }
 
 

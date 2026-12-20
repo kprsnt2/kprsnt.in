@@ -84,6 +84,7 @@ def get_live_ecosystem_summary():
 - 10 autonomous agents running daily (GitHub Scout, Dashboard, Portfolio Sync, MCP Engineer, Docs, Readme, Ponytail Pruner, Bar-Raiser, Trend Hunter, Cosmic Observer)
 - {commits} verified commits across {repos} tracked repositories
 - Primary languages: {', '.join(langs)}
+- Living memory compaction (deterministic, not LLM summarization): capped at 4,000 words (triggers >4,000 words, >12 dated bullets, or auto-evolve); keeps all numbered permanent rules and non-dated sections untouched, deduplicates '- **YYYY-MM-DD**: ...' bullets, retains the 10 newest dated bullets (evicting oldest first if still >4,000 words), and archives evicted bullets to ecosystem_swarm/memory_archive/YYYY-MM.md
 - Active Model Context Protocol (MCP) server exposing tools, resources, and prompts"""
         return summary
 

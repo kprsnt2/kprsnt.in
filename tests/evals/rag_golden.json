@@ -25,6 +25,7 @@
     {"q": "What is AgentSwarm?", "expected": ["project-⚖️-agentswarm-—-autonomous-mul"]},
     {"q": "What is his experience with MCP servers?", "expected": ["skills-agentic-ai", "project-🎓-mseat-—-mbbs-seat-allocation", "resume-project-🎓-mseat-—-mbbs-seat-allocation"]},
     {"q": "Has he built anything for Medicare enrollment audits?", "expected": ["project-🏥-mediflow-—-autonomous-medica", "blog-medicare_multi_agent_enrollment_audit", "blog-zero_tolerance_cms_medicare_audit_ledger"]},
-    {"q": "Can LLM brand recommendations be manipulated?", "expected": ["blog-manipulating-llm-recommendations-brand-influence", "project-🔬-brandxy-—-llm-brand-recommen"]}
+    {"q": "Can LLM brand recommendations be manipulated?", "expected": ["blog-manipulating-llm-recommendations-brand-influence", "project-🔬-brandxy-—-llm-brand-recommen"]},
+    {"q": "You said AI Eco capped its persistent memory at 4,000 words. What is one specific rule the published project uses to decide which information to keep during compaction?", "expected": ["aieco-memory-compaction"]}
   ]
 }

@@ -10,16 +10,24 @@ import json
 import httpx
 from datetime import datetime, timedelta
 from pathlib import Path
-# Add project root to path for ai_config
+# Add project root to path for ai_config and swarm_evolution
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 try:
+    import api.ai_config as _ai_cfg
     from api.ai_config import call_llm
 except ImportError:
     try:
+        import scripts.ai_config as _ai_cfg
         from scripts.ai_config import call_llm
     except ImportError:
         print("Warning: Could not import ai_config. AI generation may fail.")
+        _ai_cfg = None
         call_llm = None
+
+try:
+    from scripts import swarm_evolution as evo
+except ImportError:
+    import swarm_evolution as evo
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 TELEMETRY_PATH = BASE_DIR / "job_data" / "ecosystem_telemetry.json"
@@ -29,10 +37,21 @@ SWARM_DIR = BASE_DIR / "ecosystem_swarm"
 SWARM_MEMORY_PATH = SWARM_DIR / "memory.md"
 SWARM_DAILY_DIR = SWARM_DIR / "daily_views"
 SWARM_WEEKLY_DIR = SWARM_DIR / "weekly_meetings"
-MAX_MEMORY_WORDS = 4000
+MAX_MEMORY_WORDS = evo.MAX_MEMORY_WORDS
 SWARM_SIZE = 10
 STATE_CHAIN_PATH = SWARM_DIR / "state_chain.json"
 MAX_LESSONS = 15
+
+# Per-run observability buffers (recorded to ecosystem_swarm/state/runs.jsonl)
+_RUN_LESSON_KEYS: list = []
+_ACTUAL_MODELS_USED: list = []
+_LAST_MEMORY_STATS: dict = {"word_count": 0, "compacted": False, "archived_count": 0, "over_budget_permanent": False}
+
+
+def _record_actual_model() -> None:
+    model = getattr(_ai_cfg, "LAST_USED_MODEL", None) if _ai_cfg else None
+    if model and model not in _ACTUAL_MODELS_USED:
+        _ACTUAL_MODELS_USED.append(model)
 
 # The swarm's own daily commit is bookkeeping, not engineering activity, so
 # the Scout must never blog about it or count it as a commit.
@@ -74,6 +93,8 @@ def load_lessons() -> list:
 
 def record_lesson(key: str, text: str) -> None:
     """Add or refresh one lesson. One line per key; newest first; bounded."""
+    if key not in _RUN_LESSON_KEYS:
+        _RUN_LESSON_KEYS.append(key)
     today = datetime.now().strftime("%Y-%m-%d")
     lessons = [lsn for lsn in load_lessons() if lsn["key"] != key]
     lessons.insert(0, {"date": today, "key": key, "text": text.strip().replace("\n", " ")})
@@ -86,6 +107,19 @@ def record_lesson(key: str, text: str) -> None:
     )
     SWARM_DIR.mkdir(parents=True, exist_ok=True)
     _lessons_path().write_text(header + body + "\n", encoding="utf-8")
+
+
+def _state_prompt_block() -> str:
+    """Compact read-only feedback/team-status digest injected into Council & Debate prompts."""
+    blocks = []
+    for name in ("feedback.md", "team-status.md"):
+        p = SWARM_DIR / "state" / name
+        if p.exists():
+            try:
+                blocks.append(p.read_text(encoding="utf-8")[:1000])
+            except Exception:
+                pass
+    return ("\n\n" + "\n\n".join(blocks) + "\n") if blocks else ""
 
 
 def lessons_prompt_block() -> str:
@@ -366,45 +400,36 @@ def update_swarm_memory(new_insights: list = None, new_goals: list = None, conso
             else:
                 content += f"\n\n{goal_header}\n*(Updated via Weekly Swarm Alignment Council on {today_str})*\n\n{goals_block}\n"
 
-        # 4. Context Ceiling Safeguard & Pattern Deduplication
-        words = content.split()
-        if len(words) > MAX_MEMORY_WORDS or consolidate:
-            lines = content.splitlines()
-            compacted_lines = []
-            in_insights = False
-            insight_bullets = []
-            permanent_rules = []
-            for line in lines:
-                if "## 💡 Learned Engineering Patterns" in line:
-                    in_insights = True
-                    compacted_lines.append(line)
-                    continue
-                elif line.startswith("## ") and in_insights:
-                    in_insights = False
-                    # Deduplicate and sort date bullets newest-first (max 10)
-                    seen_bullets = set()
-                    unique_bullets = []
-                    for b in insight_bullets:
-                        if b not in seen_bullets:
-                            seen_bullets.add(b)
-                            unique_bullets.append(b)
-                    unique_bullets.sort(reverse=True)
-                    compacted_lines.extend(unique_bullets[:10])
-                    compacted_lines.extend(permanent_rules)
-                    compacted_lines.append(line)
-                    continue
-
-                if in_insights:
-                    if line.startswith("- **20"):
-                        insight_bullets.append(line)
-                    elif line.strip():
-                        permanent_rules.append(line)
-                else:
-                    compacted_lines.append(line)
-            content = "\n".join(compacted_lines)
+        # 4. Deterministic hybrid compaction & lossless monthly archival
+        compacted = False
+        archived_count = 0
+        over_budget_permanent = False
+        if consolidate or evo.should_compact_memory(content, max_words=MAX_MEMORY_WORDS):
+            content, archived_bullets, over_budget_permanent = evo.compact_memory_text(
+                content,
+                max_words=MAX_MEMORY_WORDS,
+                keep_bullets=evo.MAX_MEMORY_KEEP_BULLETS,
+            )
+            archived_count = evo.archive_memory_bullets(SWARM_DIR, archived_bullets)
+            compacted = True
+            if over_budget_permanent:
+                record_lesson(
+                    "memory-permanent-over-budget",
+                    "Non-dated sections of ecosystem_swarm/memory.md alone exceed 4,000 words; trim prose manually.",
+                )
+        final_text = content.strip() + "\n"
         SWARM_MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-        SWARM_MEMORY_PATH.write_text(content.strip() + "\n", encoding="utf-8")
-        print("  ✓ Swarm memory updated successfully.")
+        SWARM_MEMORY_PATH.write_text(final_text, encoding="utf-8")
+        _LAST_MEMORY_STATS.update({
+            "word_count": len(final_text.split()),
+            "compacted": compacted,
+            "archived_count": archived_count,
+            "over_budget_permanent": over_budget_permanent,
+        })
+        if compacted:
+            print(f"  ✓ Swarm memory compacted ({_LAST_MEMORY_STATS['word_count']} words, {archived_count} bullet(s) archived).")
+        else:
+            print("  ✓ Swarm memory updated successfully.")
         return True
     except Exception as e:
         print(f"  ⚠️ Failed updating swarm memory: {e}")
@@ -814,6 +839,7 @@ Here is the raw git activity, commit logs, and modified files from the past 24-3
 {activity_summary}
 {notes_context}
 {lessons_prompt_block()}
+{evo.skills_prompt_block(SWARM_DIR, "github scout verification commit sha draft", max_skills=1)}
 GROUNDING RULE: Only cite commit SHAs and repositories that appear in the activity above. Do not describe files or changes the activity does not list. A verification gate checks every SHA and every "Project:" section; a draft that fails it is not published.
 
 FORMAT REQUIREMENTS:
@@ -874,6 +900,7 @@ Do NOT wrap the entire output in markdown code fences. Return raw markdown text.
 
     try:
         draft = call_llm(prompt, system_prompt=system_prompt, temperature=0.6)
+        _record_actual_model()
         if not draft:
             print("  ⚠️ Scout: no LLM response; blog not written.")
             return None
@@ -894,6 +921,7 @@ Do NOT wrap the entire output in markdown code fences. Return raw markdown text.
             retry = call_llm(
                 prompt + f"\n\nYOUR PREVIOUS DRAFT FAILED VERIFICATION:\n{feedback}\nRewrite it citing only SHAs and repositories from the activity above.",
                 system_prompt=system_prompt, temperature=0.3)
+            _record_actual_model()
             if retry:
                 cleaned, report = audit_scout_draft(_clean(retry), stats)
             report["first_draft_fidelity_pct"] = first_fidelity
@@ -976,6 +1004,8 @@ def run_docs_agent(stats):
         interview_grounded = interview_path.exists() and len(interview_path.read_text(encoding="utf-8").split()) > 50
         
         total_skills = len(list(skills_dir.glob("*.md"))) if skills_dir.exists() else 0
+        swarm_skills = evo.load_skills_index(SWARM_DIR)
+        swarm_skill_errors = evo.validate_skills(SWARM_DIR)
 
         word_count = 450
         if memory_path.exists():
@@ -994,6 +1024,7 @@ def run_docs_agent(stats):
 - **api/skills/chat.md**: {"✅ Grounded (RAG bot contract verified)" if chat_grounded else "⚠️ Missing or truncated"}
 - **api/skills/interview.md**: {"✅ Grounded (Recruiter interview contract verified)" if interview_grounded else "⚠️ Missing or truncated"}
 - **Total Skills Grounded**: {total_skills} modular skill specifications active in `api/skills/`
+- **Swarm Skills Library (`ecosystem_swarm/skills/`)**: {len(swarm_skills)} skill(s), {len(swarm_skill_errors)} validation error(s)
 
 ## 2. Living Memory Compaction & Headroom
 - **Current Memory Word Count**: {word_count} words
@@ -1007,8 +1038,8 @@ def run_docs_agent(stats):
 3. Continuously ground new flagship project narratives (Project Awakening, Agent Cosmos, AI News, Retail Shelf AI).
 """
         docs_audit_path.write_text(audit_md.strip() + "\n", encoding="utf-8")
-        print(f"  ✓ Docs Agent: generated {docs_audit_path.name} (Memory: {word_count} words, Headroom: {headroom_pct}%, Skills: {total_skills}).")
-        return {"ok": True}
+        print(f"  ✓ Docs Agent: generated {docs_audit_path.name} (Memory: {word_count} words, Headroom: {headroom_pct}%, Skills: {total_skills}, Swarm Skills: {len(swarm_skills)}).")
+        return {"ok": len(swarm_skill_errors) == 0, "swarm_skills": len(swarm_skills), "skill_errors": swarm_skill_errors}
     except Exception as e:
         print(f"  ⚠️ Docs Agent warning: {e}")
         return {"ok": False, "error": str(e)}
@@ -1628,6 +1659,8 @@ Today's System State:
 
 Recent Swarm Memory:
 {existing_memory[:1200] if existing_memory else 'None'}
+{_state_prompt_block()}
+{evo.skills_prompt_block(SWARM_DIR, "memory compaction skill-craft feedback", max_skills=1)}
 
 FORMAT REQUIREMENTS:
 Generate a markdown document adhering strictly to this structure:
@@ -1710,6 +1743,7 @@ Tone: Authentic, technically rigorous, engineer-to-engineer, candid domain criti
         try:
             system_prompt = "You coordinate autonomous agent peer reviews adhering to the ecosystem swarm skill specification."
             res = call_llm(prompt, system_prompt=system_prompt, temperature=0.6)
+            _record_actual_model()
             if res and "## 📡 Agent 1:" in res and "## 🤝 Collective Swarm Consensus" in res:
                 llm_cleaned = res.strip()
                 if llm_cleaned.startswith("```markdown"):
@@ -1870,6 +1904,8 @@ Review Context:
 - Living Memory:
 {current_memory[:1500] if current_memory else 'None'}
 {lessons_prompt_block()}
+{_state_prompt_block()}
+{evo.skills_prompt_block(SWARM_DIR, "skill-craft memory compaction evolve", max_skills=1)}
 
 TASK:
 Produce a comprehensive weekly meeting record adhering strictly to this format:
@@ -1910,6 +1946,7 @@ Do NOT wrap output in markdown code fences. Return raw markdown text."""
         try:
             system_prompt = "You are the autonomous AI Eco Swarm Alignment Council Chair producing structured weekly minutes."
             res = call_llm(prompt, system_prompt=system_prompt, temperature=0.6)
+            _record_actual_model()
             if res and "## 📅 Retrospective:" in res and "## 🎯 Next-Week Strategic Roadmap" in res:
                 cleaned = res.strip()
                 if cleaned.startswith("```markdown"):
@@ -1979,13 +2016,16 @@ The swarm evaluates the current architectural posture as **Strong & Maturing**:
     if goals:
         update_swarm_memory(new_goals=goals)
 
-def _write_step_summary(results: dict, target_data: dict) -> None:
+def _write_step_summary(results: dict, target_data: dict, evo_info: dict = None, outbox_info: dict = None, mem_stats: dict = None) -> None:
     """Show what each agent measured on the GitHub Actions run page."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
         return
     scout = results.get("scout") or {}
     health = (results.get("trend") or {}).get("model_health") or {}
+    ev = evo_info or {}
+    ob = outbox_info or {}
+    ms = mem_stats or {}
     lines = [
         "## AI Eco swarm run",
         "",
@@ -1998,6 +2038,9 @@ def _write_step_summary(results: dict, target_data: dict) -> None:
         f"| Readme URLs | {(results.get('readme') or {}).get('live', 'n/a')}/{(results.get('readme') or {}).get('total', 'n/a')} online |",
         f"| Critic GAP-01 | {(results.get('critic') or {}).get('gap01', 'n/a')} |",
         f"| Model health | {health.get('found', 0)}/{health.get('checked', 0)} listed; not listed: {', '.join(health.get('missing', [])) or 'none'} |",
+        f"| Memory | {ms.get('word_count', 'n/a')} / {MAX_MEMORY_WORDS} words ({ms.get('archived_count', 0)} archived) |",
+        f"| Outbox | {ob.get('processed', 0)} accepted, {ob.get('rejected', 0)} rejected |",
+        f"| Auto-evolve | {'ran' if ev.get('ran') else 'skipped'} ({ev.get('reason', 'n/a')}) |",
         f"| Fitness | {target_data.get('overall_fitness_score', 'n/a')}% |",
     ]
     failed = [k for k, v in results.items() if isinstance(v, dict) and v.get("ok") is False]
@@ -2013,7 +2056,14 @@ def _write_step_summary(results: dict, target_data: dict) -> None:
 def main():
     print("🚀 Starting AI Eco Multi-Agent Swarm Orchestrator (10 Agents)")
     print("============================================================")
+    _RUN_LESSON_KEYS.clear()
+    _ACTUAL_MODELS_USED.clear()
     results = {}
+
+    # 0. Drain pending file-based outbox handoffs (double-dedupe before work)
+    outbox_info = evo.process_outbox(SWARM_DIR)
+    if outbox_info["processed"] or outbox_info["rejected"]:
+        print(f"📥 Outbox: {outbox_info['processed']} accepted, {outbox_info['rejected']} rejected.")
 
     # 1. GitHub Scout Agent: Ingest commits & draft dev logs
     print("📡 Running Agent 1: GitHub Scout Agent...")
@@ -2041,8 +2091,49 @@ def main():
     run_daily_swarm_interaction(stats, target_data=target_data)
     run_weekly_swarm_meeting()
 
-    _write_step_summary(results, target_data or {})
+    # 13. Single-clock auto-evolve (compaction + recurring lesson promotion + skill validation)
+    def _compact_now():
+        update_swarm_memory(consolidate=True)
+        return dict(_LAST_MEMORY_STATS)
+
+    evo_info = evo.run_auto_evolve(SWARM_DIR, compact_fn=_compact_now, lesson_rows=load_lessons())
+    if evo_info["ran"]:
+        print(f"🧬 Auto-evolve ran ({evo_info['reason']}): skills changed = {evo_info['skills_changed'] or 'none'}.")
+        record_state_block("AUTO_EVOLVE", "SwarmEvolution", datetime.now().strftime("%Y-%m-%d"))
+
+    # 14. Append run record (actual models used) & refresh feedback/team-status snapshots
     failed = [k for k, v in results.items() if isinstance(v, dict) and v.get("ok") is False]
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    evo.append_run_record(SWARM_DIR, {
+        "ts": now_iso,
+        "date": now_iso[:10],
+        "actual_models": list(_ACTUAL_MODELS_USED),
+        "fitness_pct": (target_data or {}).get("overall_fitness_score"),
+        "memory_words": _LAST_MEMORY_STATS.get("word_count", 0),
+        "memory_compacted": bool(_LAST_MEMORY_STATS.get("compacted")),
+        "archived_bullets": int(_LAST_MEMORY_STATS.get("archived_count", 0)),
+        "scout_published": (results.get("scout") or {}).get("published"),
+        "scout_fidelity_pct": (results.get("scout") or {}).get("fidelity_pct"),
+        "lesson_keys": list(_RUN_LESSON_KEYS),
+        "dedupe_rejected": len(outbox_info.get("duplicates") or []),
+        "outbox_processed": int(outbox_info.get("processed", 0)),
+        "evolve_ran": bool(evo_info.get("ran")),
+        "evolve_skills_changed": list(evo_info.get("skills_changed") or []),
+        "warnings": failed,
+    })
+    snap_info = evo.build_snapshots(
+        SWARM_DIR,
+        results=results,
+        model_health=(results.get("trend") or {}).get("model_health"),
+        memory_stats=_LAST_MEMORY_STATS,
+        outbox_stats=outbox_info,
+        evolve_info=evo_info,
+        overall_fitness=(target_data or {}).get("overall_fitness_score"),
+    )
+    if snap_info["skill_errors"]:
+        failed.append("skills_validation")
+
+    _write_step_summary(results, target_data or {}, evo_info=evo_info, outbox_info=outbox_info, mem_stats=_LAST_MEMORY_STATS)
     print("============================================================")
     if failed:
         print(f"⚠️ AI Eco Swarm run finished with warnings from: {', '.join(failed)}")
