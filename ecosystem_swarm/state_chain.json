@@ -1,32 +1,5 @@
 [
   {
-    "index": 55,
-    "timestamp": "2026-11-02T04:26:28.072436Z",
-    "prev_hash": "dac4dba54ce95c2d9e5481edac7b2583a418d482d54f3bd76e2952856bec5149",
-    "hash": "cb4b71487d54a1aff06420ee123c01a8bc30c7eddf40fe65f85d64893f293147",
-    "event": "BLOG_DRAFT_PUBLISHED",
-    "actor": "ScoutAgent",
-    "payload_summary": "github-activity-2026-11-02.md"
-  },
-  {
-    "index": 56,
-    "timestamp": "2026-11-02T04:26:43.977118Z",
-    "prev_hash": "cb4b71487d54a1aff06420ee123c01a8bc30c7eddf40fe65f85d64893f293147",
-    "hash": "bd3e739dd76dc60721177e944ba7250f7cced9914c96a7dcf1eff8e4acd7b4f8",
-    "event": "DAILY_SWARM_CONSENSUS",
-    "actor": "SwarmCouncil",
-    "payload_summary": "2026-11-02"
-  },
-  {
-    "index": 57,
-    "timestamp": "2026-11-02T04:26:47.975811Z",
-    "prev_hash": "bd3e739dd76dc60721177e944ba7250f7cced9914c96a7dcf1eff8e4acd7b4f8",
-    "hash": "62ab5b87a58a039cbfd4e40fef1e91da40ff395acaa403f56f6f4f10986726f6",
-    "event": "WEEKLY_COUNCIL_MEETING",
-    "actor": "AlignmentCouncil",
-    "payload_summary": "2026-W45"
-  },
-  {
     "index": 58,
     "timestamp": "2026-11-03T05:22:00.770336Z",
     "prev_hash": "62ab5b87a58a039cbfd4e40fef1e91da40ff395acaa403f56f6f4f10986726f6",
@@ -898,5 +871,32 @@
     "event": "AUTO_EVOLVE",
     "actor": "SwarmEvolution",
     "payload_summary": "2026-12-20"
+  },
+  {
+    "index": 155,
+    "timestamp": "2026-12-21T03:58:01.379099Z",
+    "prev_hash": "51faa453ed65245b1e207d596c9679752fba5907bb0b54a0be086bb1b69b4857",
+    "hash": "72467be343b9330cd70525b745ffc9a681e2f961f3c17fac2d3e9fca5d374d5c",
+    "event": "BLOG_DRAFT_PUBLISHED",
+    "actor": "ScoutAgent",
+    "payload_summary": "github-activity-2026-12-21.md"
+  },
+  {
+    "index": 156,
+    "timestamp": "2026-12-21T03:58:20.141673Z",
+    "prev_hash": "72467be343b9330cd70525b745ffc9a681e2f961f3c17fac2d3e9fca5d374d5c",
+    "hash": "3a88235f543106b3bde41c9ee3297694d675253cfbaca1f8d07fbdec64d8f948",
+    "event": "DAILY_SWARM_CONSENSUS",
+    "actor": "SwarmCouncil",
+    "payload_summary": "2026-12-21"
+  },
+  {
+    "index": 157,
+    "timestamp": "2026-12-21T03:58:25.353255Z",
+    "prev_hash": "3a88235f543106b3bde41c9ee3297694d675253cfbaca1f8d07fbdec64d8f948",
+    "hash": "3e959abb1cb50d86232334e89c6eea2919015ba0446e68ee26f014327610a86b",
+    "event": "WEEKLY_COUNCIL_MEETING",
+    "actor": "AlignmentCouncil",
+    "payload_summary": "2026-W52"
   }
 ]

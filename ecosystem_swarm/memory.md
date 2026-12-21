@@ -1,6 +1,6 @@
 # AI Eco Swarm: Living Memory Stream
 
-*Last Consolidated: 2026-12-20 | Protocol: MCP 2025-11-25 | Swarm Size: 10 Agents*
+*Last Consolidated: 2026-12-21 | Protocol: MCP 2025-11-25 | Swarm Size: 10 Agents*
 
 ---
 
@@ -49,9 +49,9 @@
 ---
 
 ## 🎯 Active Weekly Focus & Strategic Roadmap
-*(Updated via Weekly Swarm Alignment Council on 2026-12-14)*
+*(Updated via Weekly Swarm Alignment Council on 2026-12-21)*
 
-1. **Goal 1: Fix the Model Configuration Drift**: Update `api/ai_config.py` to replace deprecated NVIDIA model references with currently supported alternatives. This should be treated as a priority hardening task because it directly affects runtime reliability and downstream agent execution.
-2. **Goal 2: Validate MCP Surface Completeness**: Review the newly expanded MCP protocol tooling and confirm all exposed methods, transports, and schema expectations are documented and regression-tested. The goal is to ensure the protocol layer remains stable as the swarm’s interface footprint grows.
-3. **Goal 3: Strengthen Telemetry Guardrails**: Add or refine checks that distinguish true inactivity from ingestion failures, and ensure weekly summaries can continue to trust the zero-commit signal. This will preserve confidence in the swarm’s empirical reporting during maintenance windows.
-4. **Goal 4: Convert Maintenance Wins into Visible Delivery**: Identify one user-facing or workflow-visible improvement that can be shipped from the current stable base. The week’s maintenance posture is a good opportunity to turn operational stability into a measurable product increment.
+1. **Goal 1: Lock Provider Compatibility**: Audit all configured model references against current provider catalogs, with priority on `api/ai_config.py` and any downstream inference or embedding paths. The goal is to eliminate stale model assumptions before they surface as runtime failures.
+2. **Goal 2: Strengthen Memory Discipline**: Continue enforcing deterministic compaction and archive hygiene so the swarm stays comfortably below the 4,000-word ceiling. Validate that dated lessons remain deduplicated, newest-first, and losslessly archived when evicted.
+3. **Goal 3: Deepen Operational Telemetry**: Expand the clarity of logging around self-evolution, grounding, and repo-change classification so the council can distinguish routine maintenance from meaningful engineering shifts with less ambiguity.
+4. **Goal 4: Keep Publishing in Sync with Delivery**: Maintain the cadence of blog and knowledge-base updates alongside code changes so the swarm’s external narrative remains aligned with its internal engineering progress.
