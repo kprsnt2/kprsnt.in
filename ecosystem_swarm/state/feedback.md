@@ -1,8 +1,8 @@
 # AI Eco Feedback Snapshot (14-Day Telemetry)
-*Generated: 2026-12-21 | Read-only digest from `state/runs.jsonl`*
+*Generated: 2026-12-22 | Read-only digest from `state/runs.jsonl`*
 
-- **Recent runs (14d)**: 2 (0 with warnings, 0 Scout blog blocks)
-- **Memory status**: 664 / 4000 words (83.4% headroom), 1 bullets archived in 14d
+- **Recent runs (14d)**: 3 (0 with warnings, 0 Scout blog blocks)
+- **Memory status**: 675 / 4000 words (83.1% headroom), 1 bullets archived in 14d
 - **Over permanent budget**: no
 - **Outbox duplicate rejections (14d)**: 0
 - **Missing/unlisted models**: none

@@ -1,14 +1,5 @@
 [
   {
-    "index": 58,
-    "timestamp": "2026-11-03T05:22:00.770336Z",
-    "prev_hash": "62ab5b87a58a039cbfd4e40fef1e91da40ff395acaa403f56f6f4f10986726f6",
-    "hash": "0e4c679e1a31b1951401d3cdb44634e5ac8ecae19df8a5fe615e5726bd25d2fa",
-    "event": "BLOG_DRAFT_PUBLISHED",
-    "actor": "ScoutAgent",
-    "payload_summary": "github-activity-2026-11-03.md"
-  },
-  {
     "index": 59,
     "timestamp": "2026-11-03T05:22:17.504299Z",
     "prev_hash": "0e4c679e1a31b1951401d3cdb44634e5ac8ecae19df8a5fe615e5726bd25d2fa",
@@ -898,5 +889,14 @@
     "event": "WEEKLY_COUNCIL_MEETING",
     "actor": "AlignmentCouncil",
     "payload_summary": "2026-W52"
+  },
+  {
+    "index": 158,
+    "timestamp": "2026-12-22T05:34:09.768221Z",
+    "prev_hash": "3e959abb1cb50d86232334e89c6eea2919015ba0446e68ee26f014327610a86b",
+    "hash": "7a0e9e3ca4a5041ef32815181439b8efc9282c6912f7394df5b39661b92d1117",
+    "event": "DAILY_SWARM_CONSENSUS",
+    "actor": "SwarmCouncil",
+    "payload_summary": "2026-12-22"
   }
 ]
