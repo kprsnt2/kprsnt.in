@@ -1,14 +1,5 @@
 [
   {
-    "index": 59,
-    "timestamp": "2026-11-03T05:22:17.504299Z",
-    "prev_hash": "0e4c679e1a31b1951401d3cdb44634e5ac8ecae19df8a5fe615e5726bd25d2fa",
-    "hash": "87a946b0bbb24aa2715919f6c8b09b1fd1cdea664a9084a0db3f051c81808717",
-    "event": "DAILY_SWARM_CONSENSUS",
-    "actor": "SwarmCouncil",
-    "payload_summary": "2026-11-03"
-  },
-  {
     "index": 60,
     "timestamp": "2026-11-04T04:50:52.609920Z",
     "prev_hash": "87a946b0bbb24aa2715919f6c8b09b1fd1cdea664a9084a0db3f051c81808717",
@@ -898,5 +889,14 @@
     "event": "DAILY_SWARM_CONSENSUS",
     "actor": "SwarmCouncil",
     "payload_summary": "2026-12-22"
+  },
+  {
+    "index": 159,
+    "timestamp": "2026-12-23T04:48:17.273759Z",
+    "prev_hash": "7a0e9e3ca4a5041ef32815181439b8efc9282c6912f7394df5b39661b92d1117",
+    "hash": "415d7c19508129b86f86a40f1d9fd7d35c18abdf267e8a017d0f849b53fd724e",
+    "event": "DAILY_SWARM_CONSENSUS",
+    "actor": "SwarmCouncil",
+    "payload_summary": "2026-12-23"
   }
 ]
