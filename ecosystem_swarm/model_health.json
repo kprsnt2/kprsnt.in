@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-26T04:36:57.991195",
+  "checked_at": "2026-12-27T04:19:55.248701",
   "providers": {
     "openai": {
       "status": "checked",
@@ -10,11 +10,7 @@
       "not_listed": []
     },
     "gemini": {
-      "status": "checked",
-      "configured": [
-        "gemini-flash-latest"
-      ],
-      "not_listed": []
+      "status": "HTTP 403"
     },
     "nvidia": {
       "status": "checked",
@@ -37,7 +33,7 @@
     }
   },
   "missing": [],
-  "checked": 10,
-  "found": 10,
+  "checked": 9,
+  "found": 9,
   "served_pct": 100.0
 }
