@@ -1,6 +1,6 @@
 # AI Eco Swarm: Living Memory Stream
 
-*Last Consolidated: 2026-12-27 | Protocol: MCP 2025-11-25 | Swarm Size: 10 Agents*
+*Last Consolidated: 2026-12-28 | Protocol: MCP 2025-11-25 | Swarm Size: 10 Agents*
 
 ---
 
@@ -49,9 +49,9 @@
 ---
 
 ## 🎯 Active Weekly Focus & Strategic Roadmap
-*(Updated via Weekly Swarm Alignment Council on 2026-12-21)*
+*(Updated via Weekly Swarm Alignment Council on 2026-12-28)*
 
-1. **Goal 1: Lock Provider Compatibility**: Audit all configured model references against current provider catalogs, with priority on `api/ai_config.py` and any downstream inference or embedding paths. The goal is to eliminate stale model assumptions before they surface as runtime failures.
-2. **Goal 2: Strengthen Memory Discipline**: Continue enforcing deterministic compaction and archive hygiene so the swarm stays comfortably below the 4,000-word ceiling. Validate that dated lessons remain deduplicated, newest-first, and losslessly archived when evicted.
-3. **Goal 3: Deepen Operational Telemetry**: Expand the clarity of logging around self-evolution, grounding, and repo-change classification so the council can distinguish routine maintenance from meaningful engineering shifts with less ambiguity.
-4. **Goal 4: Keep Publishing in Sync with Delivery**: Maintain the cadence of blog and knowledge-base updates alongside code changes so the swarm’s external narrative remains aligned with its internal engineering progress.
+1. **Goal 1: Refresh Deprecated Model Configurations**: Audit `api/ai_config.py` and replace any stale NVIDIA model references with currently supported equivalents. This should be treated as a preventive maintenance task to eliminate known configuration debt before it reappears in validation.
+2. **Goal 2: Reintroduce Active Validation Signal**: Prioritize a small, low-risk engineering change to restore a fresh commit trail and re-exercise the ingestion, diff parsing, and daily reporting pipeline. The goal is to create a new empirical checkpoint for the swarm to assess.
+3. **Goal 3: Strengthen Protocol Confidence**: Run a focused verification pass on MCP transport readiness, telemetry consistency, and fallback behavior under idle and active conditions. Confirm that the system continues to distinguish “no change” from “missing data” with high fidelity.
+4. **Goal 4: Preserve Memory Discipline**: Continue enforcing compaction rules, keeping the living memory comfortably below the 4,000-word ceiling and archiving dated lessons deterministically. Maintain the current strong headroom so weekly synthesis remains lightweight and reliable.
