@@ -1,7 +1,8 @@
 {
-  "last_updated": "2026-12-29T05:55:22.313455",
-  "commit_history": 1308,
+  "last_updated": "2026-12-30T04:56:30.331640",
+  "commit_history": 1309,
   "counted_commit_shas": [
+    "78d90ab",
     "ff36d4f",
     "fd1874a",
     "fcb2a99",
@@ -201,25 +202,27 @@
     "Education",
     "SaaS"
   ],
-  "recent_activity": [],
-  "daily_commits_count": 0,
+  "recent_activity": [
+    "[kprsnt2/lean-mcp-proxy] main: Add browser sign-in (OAuth) for servers reached by URL | Files (6): README.md, lean_mcp_proxy.py, pyproject.toml, signin.py, tests/fake_oauth_server.py, tests/test_signin.py (+596/-17)\n    Commit Details: `lean-mcp-proxy login servers.json NAME` signs in once in the browser. The tokens are\nsaved in a file only the user can read and renewed from it, so the app running the proxy\nnever needs a browser. Servers that refuse self-registration (common for office accounts)\ncan be given a client_id in an \"oau"
+  ],
+  "daily_commits_count": 1,
   "commit_timeline_7d": {
     "labels": [
+      "Thu",
+      "Fri",
+      "Sat",
       "Sun",
       "Mon",
       "Tue",
-      "Wed",
-      "Thu",
-      "Fri",
-      "Sat"
+      "Wed"
     ],
     "commits": [
-      2,
       0,
       0,
       0,
       0,
-      0,
+      1,
+      1,
       0
     ],
     "pipelines": [
