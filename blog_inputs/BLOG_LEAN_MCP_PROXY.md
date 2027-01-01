@@ -71,7 +71,7 @@ Truncating is the easy answer and the risky one: the model can't see what was th
 
 On test data this took 30 rows from 572 to 272 tokens, and 100 rows from 1,902 to 832. Both were then small enough to send whole.
 
-**2. Preview, with totals.** Still over about 2,000 tokens? The model gets the first 10% of rows, or the first and last 5% of lines, because errors live at the end. Rows also come with totals over **all** of them:
+**2. Preview, with totals.** Still over about 2,000 tokens? The model gets the first 10% of rows, or the first and last 5% of lines, because errors live at the end. A preview also stops at about 2,000 tokens, by the proxy's own rough count, so a very large result shows less than that. Rows also come with totals over **all** of them:
 
 ```
 [Over all 600 rows: city Pune=200, Chennai=200, Hyderabad=200; status pending=300, paid=300]
@@ -90,7 +90,7 @@ The proxy does the arithmetic. It can also filter (`where: ["status=failed"]`), 
 | SQL, 600 rows | 11,402 | 609 | 95% |
 | SQL, 600 rows with 6 distinct values | 7,802 | 100 | 99% (nothing lost) |
 | `git log`, 200 commits | 15,913 | 1,739 | 89% |
-| 133 KB Python source file | 30,899 | 2,695 | 91% |
+| 133 KB Python source file | 30,899 | 1,880 | 94% |
 | Log full of retries (synthetic) | 24,439 | 450 | 98% |
 
 ### The insight
