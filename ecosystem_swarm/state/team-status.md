@@ -1,5 +1,5 @@
 # AI Eco Team Status Snapshot
-*Generated: 2027-01-01 | Overall fitness: 98.2%*
+*Generated: 2027-01-02 | Overall fitness: 94.9%*
 
 - **Skills library**: ground-truth-audit, memory-compaction, skill-craft (3 total)
 - **Memory**: 705 / 4000 words (82.4% headroom)

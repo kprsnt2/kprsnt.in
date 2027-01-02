@@ -1,8 +1,8 @@
 {
-  "last_updated": "2027-01-01T05:23:02.379484",
-  "commit_history": 1311,
+  "last_updated": "2027-01-02T04:51:31.353345",
+  "commit_history": 1312,
   "counted_commit_shas": [
-    "1a67503",
+    "462cbd3",
     "ff36d4f",
     "fd1874a",
     "fcb2a99",
@@ -158,6 +158,7 @@
     "1dbdd54",
     "1d885fe",
     "1aa17ff",
+    "1a67503",
     "1830d2a",
     "17d1b8c",
     "17b8605",
@@ -204,25 +205,25 @@
     "SaaS"
   ],
   "recent_activity": [
-    "[kprsnt2/kprsnt.in] commit 1a67503: Add blog post on lean-mcp-proxy | Files (1): blog_inputs/BLOG_LEAN_MCP_PROXY.md\n    Commit Details: Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_013jHN5mmaKypJnnrNPWqux1"
+    "[kprsnt2/kprsnt.in] commit 462cbd3: Mention the preview limit in the lean-mcp-proxy post | Files (1): blog_inputs/BLOG_LEAN_MCP_PROXY.md\n    Commit Details: lean-mcp-proxy now caps a preview at about 2,000 tokens (commit 029f9fa),\nwhich also makes the source-file preview smaller.\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_013jHN5mmaKypJnnrNPWqux1"
   ],
   "daily_commits_count": 1,
   "commit_timeline_7d": {
     "labels": [
-      "Sat",
       "Sun",
       "Mon",
       "Tue",
       "Wed",
       "Thu",
-      "Fri"
+      "Fri",
+      "Sat"
     ],
     "commits": [
       0,
+      1,
+      1,
+      5,
       0,
-      1,
-      1,
-      4,
       0,
       0
     ],

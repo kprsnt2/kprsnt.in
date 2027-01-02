@@ -1,7 +1,7 @@
 {
-  "last_updated": "2027-01-01T05:23:13.718706",
+  "last_updated": "2027-01-02T04:51:48.763091",
   "swarm_evolution_level": 1,
-  "overall_fitness_score": 98.2,
+  "overall_fitness_score": 94.9,
   "targets": {
     "agent_1_github_scout": {
       "agent_name": "GitHub Scout Agent",
@@ -9,8 +9,8 @@
       "metric": "ingestion_fidelity_pct",
       "unit": "%",
       "target_value": 100.0,
-      "current_value": 100.0,
-      "progress_pct": 100.0,
+      "current_value": 66.7,
+      "progress_pct": 66.7,
       "status": "Advancing",
       "evolution_objective": "Capture 100% of commits across all active user repos with zero unparsed diffs and zero rate-limit drops."
     },
@@ -126,7 +126,7 @@
       "level": 2,
       "title": "Cross-Agent Closed-Loop Optimization",
       "threshold": 95.0,
-      "achieved": true,
+      "achieved": false,
       "description": "Agents actively alter execution behavior based on sibling feedback (e.g. Pruner rejects commits with debt; Critic blocks unvalidated endpoints)."
     },
     {
