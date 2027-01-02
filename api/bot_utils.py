@@ -14,6 +14,11 @@ try:
 except ImportError:
     from api.services.live_data import get_all_live_data
 
+try:
+    from api.services.security import clean_chat_history
+except ImportError:
+    from services.security import clean_chat_history
+
 
 def _load_skill(skill_name: str) -> str:
     """Load a skill.md file from api/skills/ directory."""
@@ -71,8 +76,9 @@ except ImportError:
 
 
 # The bots answer on the website and over the HTTP API only. They never send
-# email: mail to interview@ / chat@ / security@kprsnt.in goes to a person, via
-# Cloudflare Email Routing, not to this app.
+# email themselves. Mail to interview@ / chat@kprsnt.in is answered by the
+# Cloudflare Email Worker (cloudflare/email-worker/), which calls these endpoints and
+# copies Prashanth on every reply.
 _CONTACT_NOTE = (
     "\n\n## Contact\n"
     "You cannot send emails or files. If someone asks for the resume, give the link "
@@ -81,17 +87,25 @@ _CONTACT_NOTE = (
 )
 
 
-def get_ai_response(message: str, agent_type: str = "interview", history: List[Dict[str, str]] = None) -> str:
-    """Get an AI reply through the provider chain in ai_config."""
+def get_ai_response(message: str, agent_type: str = "interview", history: List[Dict[str, str]] = None,
+                    relevant_context: str = "") -> str:
+    """Get an AI reply through the provider chain in ai_config.
+
+    ``relevant_context`` is the retrieved passages for this question
+    (api/services/rag.py). They are added after the skill rules and the full
+    portfolio data, marked as the facts that match this question.
+    """
     try:
         system_prompt = get_system_prompt(agent_type) + _CONTACT_NOTE
+        if relevant_context:
+            system_prompt += (
+                "\n## Most relevant facts for this question (retrieved)\n"
+                "Prefer these when answering. They come from the portfolio data above.\n\n"
+                + relevant_context + "\n"
+            )
 
-        messages = []
-        for item in history or []:
-            role = item.get("role", "user")
-            if role == "model":
-                role = "assistant"
-            messages.append({"role": role, "content": item.get("content", item.get("parts", ""))})
+        # History is client-supplied: keep only bounded user/assistant text turns.
+        messages = clean_chat_history(history, message)
         messages.append({"role": "user", "content": message})
 
         response = call_llm_with_history(messages, system_prompt=system_prompt, temperature=0.7)

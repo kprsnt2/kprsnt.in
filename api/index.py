@@ -1,7 +1,7 @@
 """
 Flask Portfolio Website
 A Flask + Jinja2 website running in a Docker image behind gunicorn on Google
-Cloud Run (asia-south1), with Cloudflare DNS/CDN/analytics in front.
+Cloud Run (europe-west1), with Cloudflare DNS/CDN/analytics in front.
 
 Architecture:
   - api/data/projects.py      → Project, skill, experience constants
@@ -10,9 +10,15 @@ Architecture:
   - blog_data/*.json           → Blog posts (migrated from hardcoded HTML)
 """
 try:
-    from ai_eco_mcp import process_mcp_request, MCP_TOOLS, AI_ECO_SWARM
+    from ai_eco_mcp import process_mcp_request, MCP_TOOLS, MCP_RESOURCES, AI_ECO_SWARM, WRITE_TOOL_NAMES
 except ImportError:
-    from api.ai_eco_mcp import process_mcp_request, MCP_TOOLS, AI_ECO_SWARM
+    from api.ai_eco_mcp import process_mcp_request, MCP_TOOLS, MCP_RESOURCES, AI_ECO_SWARM, WRITE_TOOL_NAMES
+try:
+    from mcp_protocol import (LATEST_PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER,
+                              SUPPORTED_PROTOCOL_VERSIONS, is_supported_protocol_version)
+except ImportError:
+    from api.mcp_protocol import (LATEST_PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER,
+                                  SUPPORTED_PROTOCOL_VERSIONS, is_supported_protocol_version)
 
 from flask import Flask, render_template, send_from_directory, jsonify, request, Response, make_response
 import os
@@ -26,7 +32,6 @@ except ImportError:
 import logging
 import markdown
 import re
-import secrets
 try:
     from ai_config import call_llm, get_embedding, OPENAI_MODEL_PREMIUM
 except ImportError:
@@ -67,9 +72,9 @@ except ImportError:
     from services.insights import generate_jobs_insight
 
 try:
-    from api.services.rag import _load_embeddings, retrieve_chunks
+    from api.services.rag import retrieve as rag_retrieve, format_context as rag_format_context
 except ImportError:
-    from services.rag import _load_embeddings, retrieve_chunks
+    from services.rag import retrieve as rag_retrieve, format_context as rag_format_context
 
 try:
     from api.services.vault import load_vault, vault_search
@@ -85,9 +90,23 @@ except ImportError:
         get_ai_response = None
 
 try:
-    from api.services.security import RateLimiter, get_client_ip, body_exceeds_limit
+    from api.services.security import (
+        RateLimiter, get_client_ip, body_exceeds_limit, clean_chat_history,
+        origin_verified, via_cloudflare, secret_equal,
+        MAX_CHAT_BODY_BYTES, MAX_MCP_BODY_BYTES,
+    )
 except ImportError:
-    from services.security import RateLimiter, get_client_ip, body_exceeds_limit
+    from services.security import (
+        RateLimiter, get_client_ip, body_exceeds_limit, clean_chat_history,
+        origin_verified, via_cloudflare, secret_equal,
+        MAX_CHAT_BODY_BYTES, MAX_MCP_BODY_BYTES,
+    )
+
+# Owner email notifications for chat questions (sent by the Cloudflare worker).
+try:
+    from api.services.notify import notify_owner as _notify_owner
+except ImportError:
+    from services.notify import notify_owner as _notify_owner
 
 # mSeat REST + MCP helpers (used by /api/mseat/* routes).
 # Third-level fallback: a broken spec import must never stop the app booting (audit H7).
@@ -114,6 +133,13 @@ except ImportError:
 app = Flask(__name__, template_folder='../templates', static_folder='../static')
 application = app
 handler = app
+
+# Ceiling for every request body; the largest legitimate one is an MCP call,
+# capped at the same size. Larger Content-Length uploads get a 413 from any
+# route that reads the body. The per-route body_exceeds_limit() checks read
+# Content-Length, which a chunked upload does not send; Werkzeug stops reading
+# those at this size, so no route reads an unbounded body into memory.
+app.config['MAX_CONTENT_LENGTH'] = MAX_MCP_BODY_BYTES
 
 
 @app.context_processor
@@ -200,9 +226,11 @@ def _redirect_to_canonical_host():
     host = (request.host or '').split(':')[0].lower()
     # *.run.app only redirects when the request did NOT come through
     # Cloudflare: if Cloudflare is set to send the run.app Host header to
-    # reach the service, redirecting those requests would loop.
+    # reach the service, redirecting those requests would loop. Without
+    # ORIGIN_VERIFY_SECRET, "through Cloudflare" can only mean "has a CF-Ray
+    # header", which a direct caller can send too.
     off_canonical = (host == 'www.' + _CANONICAL_HOST or
-                     (host.endswith('.run.app') and 'CF-Ray' not in request.headers))
+                     (host.endswith('.run.app') and not via_cloudflare(request)))
     if not off_canonical:
         return None
     from flask import redirect
@@ -246,8 +274,7 @@ def _header_secret_ok(env_name, header_name):
     Fails closed: with the environment variable unset, nothing matches.
     """
     expected = os.environ.get(env_name, '').strip()
-    supplied = request.headers.get(header_name, '')
-    return bool(expected) and secrets.compare_digest(supplied, expected)
+    return secret_equal(request.headers.get(header_name, ''), expected)
 
 
 
@@ -257,6 +284,7 @@ _chat_limiter = RateLimiter(60, 6)      # 6 req/min (LLM cost guard)
 _bot_limiter = RateLimiter(60, 3)      # 3 req/min for /api/interview + /api/chat_agent (LLM cost guard)
 _ailearn_limiter = RateLimiter(60, 20)   # 20 sync ops/min per IP
 _mcp_limiter = RateLimiter(60, 120)     # generous: streaming sessions + tool calls
+_mcp_write_limiter = RateLimiter(3600, 3)  # the MCP tool that emails the owner: 3/hour per IP
 
 # ============================================================
 # Page Routes
@@ -688,6 +716,7 @@ def load_all_blog_posts():
                     post['excerpt'] = _make_blog_excerpt(md_content) or post.get('insights', 'Read more...')
                 if not post.get('tags'):
                     post['tags'] = ['Technology']
+                post['source'] = 'markdown'
                 posts.append(post)
                 seen_slugs.add(slug)
             except Exception as e:
@@ -706,6 +735,7 @@ def load_all_blog_posts():
                             continue
                         if not post.get('category'):
                             post['category'] = 'Technology'
+                        post['source'] = 'json'
                         posts.append(post)
                         seen_slugs.add(post['slug'])
             except (json.JSONDecodeError, IOError) as e:
@@ -739,11 +769,11 @@ _MIN_ESSAY_WORDS = 200
 
 
 def _essay_posts():
-    """Hand-written articles for /blog: pinned first, then newest first.
+    """Main blog articles from blog_inputs/ and blog_data/: pinned first, then newest first.
 
-    The daily AI Eco dev logs are deliberately not here. They have their own
-    archive at /aie/blogs; mixed in, 70+ near-identical logs buried the
-    articles a visitor actually came to read.
+    AI Eco daily dev logs (AI_Eco_Blogs/) are excluded here and live only in
+    their own archive at /aie/blogs so they never bury or get confused with
+    the main blog posts.
     """
     essays = []
     for post in load_all_blog_posts():
@@ -783,7 +813,7 @@ def blog():
     posts = _essay_posts()
     categories = sorted(set(p.get('category', 'Technology') for p in posts))
     return render_template('blog.html', posts=posts, categories=categories,
-                           pinned=_PINNED_ESSAYS, dev_log_count=len(load_ai_eco_blogs()))
+                           pinned=_PINNED_ESSAYS)
 
 @app.route('/blog/<slug>')
 def blog_post(slug):
@@ -830,7 +860,7 @@ def api_blogs():
     category = request.args.get('category', '').strip()
     tag = request.args.get('tag', '').strip()
     query = request.args.get('query', '').strip().lower()
-    include_aie = request.args.get('include_aie', 'true').lower() in ('true', '1')
+    include_aie = request.args.get('include_aie', 'false').lower() in ('true', '1')
 
     posts = load_all_blog_posts()
     if include_aie:
@@ -847,6 +877,8 @@ def api_blogs():
             searchable = f"{p.get('title', '')} {p.get('excerpt', '')} {' '.join(p.get('tags', []))}".lower()
             if query not in searchable:
                 continue
+        is_aie = p.get('category') == 'AI Eco'
+        prefix = '/aie/blog/' if is_aie else '/blog/'
         filtered.append({
             "slug": p.get('slug'),
             "title": p.get('title'),
@@ -855,8 +887,8 @@ def api_blogs():
             "tags": p.get('tags', []),
             "author": p.get('author'),
             "excerpt": p.get('excerpt'),
-            "url": f"https://kprsnt.in/blog/{p.get('slug')}",
-            "is_aie": p.get('category') == 'AI Eco'
+            "url": f"https://kprsnt.in{prefix}{p.get('slug')}",
+            "is_aie": is_aie
         })
     return jsonify({"count": len(filtered), "blogs": filtered}), 200
 
@@ -870,6 +902,7 @@ def api_blog_detail(slug):
     post = next((p for p in all_posts if p.get('slug') == slug), None)
     if not post:
         return jsonify({"error": f"Blog post '{slug}' not found"}), 404
+    prefix = '/aie/blog/' if post.get('category') == 'AI Eco' else '/blog/'
     return jsonify({
         "slug": post.get('slug'),
         "title": post.get('title'),
@@ -880,7 +913,7 @@ def api_blog_detail(slug):
         "excerpt": post.get('excerpt'),
         "insights": post.get('insights'),
         "content_html": post.get('content'),
-        "url": f"https://kprsnt.in/blog/{slug}"
+        "url": f"https://kprsnt.in{prefix}{slug}"
     }), 200
 
 
@@ -1460,7 +1493,7 @@ def load_full_swarm_audit(target_week=None):
             entry["icon"] = "fas fa-sync"
             entry["color"] = "#2ecc71"
         elif aid == "mcp_engineer":
-            entry["latest_output_summary"] = "11+ FastMCP tools & 8 resources operational on /api/mcp and Stdio transports."
+            entry["latest_output_summary"] = f"{len(MCP_TOOLS)} MCP tools and {len(MCP_RESOURCES)} resources on /api/mcp and stdio (MCP {LATEST_PROTOCOL_VERSION})."
             entry["target_info"] = targets_data.get("targets", {}).get("agent_4_mcp_engineer", {})
             entry["icon"] = "fas fa-plug"
             entry["color"] = "#f39c12"
@@ -1692,8 +1725,7 @@ def _vault_expected_token():
 
 
 def _vault_token_ok(token):
-    expected = _vault_expected_token()
-    return bool(expected) and secrets.compare_digest(str(token or ''), expected)
+    return secret_equal(token, _vault_expected_token())
 
 
 def _vault_md(text):
@@ -1782,9 +1814,18 @@ def robots_txt():
 
 @app.route('/health')
 def health():
-    """Liveness probe for the host platform and the keep-alive cron."""
+    """Liveness probe for the host platform and the keep-alive cron.
+
+    origin_check shows whether this request proved it came through Cloudflare
+    ("verified" / "unverified"), or "off" while ORIGIN_VERIFY_SECRET is unset.
+    Fetch https://kprsnt.in/health after setting up the check: it must say
+    "verified".
+    """
     from datetime import datetime, timezone
-    return jsonify({'status': 'ok', 'time': datetime.now(timezone.utc).isoformat()})
+    verified = origin_verified(request)
+    origin_check = 'off' if verified is None else ('verified' if verified else 'unverified')
+    return jsonify({'status': 'ok', 'time': datetime.now(timezone.utc).isoformat(),
+                    'origin_check': origin_check})
 
 
 def _rss_pubdate(date_str):
@@ -1796,20 +1837,15 @@ def _rss_pubdate(date_str):
 
 @app.route('/feed.xml')
 def feed_xml():
-    """RSS 2.0 feed for the blog and the AI Eco dev logs.
-
-    The site shipped 90+ posts with no feed at all, so nothing was
-    subscribable; this is the cheapest distribution win available.
-    """
+    """RSS 2.0 feed for the main blog (blog_inputs/ and blog_data/, excluding AI Eco dev logs)."""
     from xml.sax.saxutils import escape
 
     entries = []
-    for post in _essay_posts() + load_ai_eco_blogs():
+    for post in _essay_posts():
         slug = post.get('slug')
         if not slug:
             continue
-        prefix = '/aie/blog/' if post.get('category') == 'AI Eco' else '/blog/'
-        url = f"https://kprsnt.in{prefix}{slug}"
+        url = f"https://kprsnt.in/blog/{slug}"
         entries.append((_parse_blog_date(post.get('date', '')), post, url))
     entries.sort(key=lambda e: e[0], reverse=True)
     entries = entries[:40]
@@ -1818,7 +1854,7 @@ def feed_xml():
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
         '  <channel>',
-        '    <title>kprsnt.in — Blog &amp; AI Eco Dev Logs</title>',
+        '    <title>kprsnt.in — Blog</title>',
         '    <link>https://kprsnt.in/blog</link>',
         '    <description>Engineering notes from Prashanth Kumar Kadasi: autonomous '
         'multi-agent runtimes, LLM evaluation, data engineering.</description>',
@@ -1950,6 +1986,8 @@ def ai_insight():
 @app.route('/api/chat', methods=['POST'])
 def api_chat():
     """RAG chat endpoint — retrieves relevant context and generates AI response."""
+    if body_exceeds_limit(request, MAX_CHAT_BODY_BYTES):
+        return jsonify({'error': 'Request body too large.'}), 413
     client_ip = get_client_ip(request)
     allowed, retry_after = _chat_limiter.check(client_ip)
     if not allowed:
@@ -1974,28 +2012,19 @@ def api_chat():
         if len(query) > 500:
             return jsonify({'error': 'Question too long. Keep it under 500 characters.'}), 400
 
-        embeddings_data = _load_embeddings()
-        top_chunks = []
-
-        if embeddings_data:
-            query_embedding = get_embedding(query)
-
-            if query_embedding:
-                top_chunks = retrieve_chunks(query_embedding, embeddings_data, top_k=5)
-            else:
-                logging.warning("Embedding generation failed; using static chat context")
-
-            context = "\n\n".join([
-                f"[{c['type'].upper()}: {c['title']}] (relevance: {score:.2f})\n{c['text']}"
-                for score, c in top_chunks
-            ])
+        # BM25 over the portfolio knowledge base always works (no key needed);
+        # dense embeddings are fused in only when chat_data/embeddings.json and
+        # an embedding key both exist.
+        top_chunks, retrieval_mode = rag_retrieve(query, top_k=5, embed_fn=get_embedding)
+        if top_chunks:
+            context = rag_format_context(top_chunks)
         else:
             context = get_chat_context()
 
         conv_history = ""
-        for msg in history[-6:]:
-            role = "User" if msg.get("role") == "user" else "Assistant"
-            conv_history += f"\n{role}: {msg.get('content', '')}"
+        for msg in clean_chat_history(history, query)[-6:]:
+            role = "User" if msg["role"] == "user" else "Assistant"
+            conv_history += f"\n{role}: {msg['content']}"
 
         prompt = f"""You are a portfolio assistant on Prashanth Kumar Kadasi's website (kprsnt.in).
 You ONLY answer questions about Prashanth's projects, skills, experience, education, and background.
@@ -2024,9 +2053,11 @@ Assistant:"""
         if answer is None:
             return jsonify({'error': 'Chat is temporarily unavailable.'}), 503
 
+        _notify_owner('site chat (/api/chat)', query, answer.strip(), request.headers)
         return jsonify({
             'answer': answer.strip(),
-            'chunks_used': len(top_chunks) if embeddings_data else 0
+            'chunks_used': len(top_chunks),
+            'retrieval': retrieval_mode,
         })
 
     except Exception as e:
@@ -2057,6 +2088,42 @@ def mseat_mcp_redirect():
     res.headers['Access-Control-Allow-Origin'] = '*'
     return res
 
+_MCP_ALLOW_HEADERS = ('Content-Type, Authorization, x-api-key, mcp-session-id, mcp-protocol-version, '
+                      'last-event-id, openai-conversation-id, Accept')
+
+
+def _mcp_json(payload, status=200, extra_headers=None):
+    res = jsonify(payload)
+    res.status_code = status
+    res.headers['Access-Control-Allow-Origin'] = '*'
+    for k, v in (extra_headers or {}).items():
+        res.headers[k] = v
+    return res
+
+
+def _mcp_pre_dispatch(req_body):
+    """Checks shared by both MCP POST routes, run before the dispatcher.
+    Returns a response to send instead, or None to go on."""
+    # Streamable HTTP clients name their protocol version on every request
+    # after initialize; an unknown one gets 400 (MCP 2025-06-18 and later).
+    version = request.headers.get(PROTOCOL_VERSION_HEADER)
+    if not is_supported_protocol_version(version):
+        return _mcp_json({"jsonrpc": "2.0", "id": None, "error": {
+            "code": -32600,
+            "message": f"Unsupported MCP-Protocol-Version. Supported: {', '.join(SUPPORTED_PROTOCOL_VERSIONS)}"}}, 400)
+    # The write tool sends the owner an email, so it gets its own small quota.
+    if isinstance(req_body, dict) and req_body.get("method") == "tools/call":
+        params = req_body.get("params")
+        name = params.get("name") if isinstance(params, dict) else None
+        if name in WRITE_TOOL_NAMES or name == "contact_prashanth":
+            allowed, retry_after = _mcp_write_limiter.check(get_client_ip(request))
+            if not allowed:
+                return _mcp_json({"jsonrpc": "2.0", "id": req_body.get("id"), "result": {
+                    "content": [{"type": "text", "text": "Message limit reached for now. Please try again later or email interview@kprsnt.in."}],
+                    "isError": True}}, 200, {'Retry-After': str(int(retry_after) + 1)})
+    return None
+
+
 @app.route('/api/mcp', methods=['GET', 'POST', 'OPTIONS'])
 @app.route('/api/mcp/sse', methods=['GET', 'OPTIONS'])
 def mcp_endpoint():
@@ -2066,7 +2133,7 @@ def mcp_endpoint():
         res = jsonify({'status': 'ok'})
         res.headers['Access-Control-Allow-Origin'] = '*'
         res.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
-        res.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, x-api-key, mcp-session-id, openai-conversation-id, Accept'
+        res.headers['Access-Control-Allow-Headers'] = _MCP_ALLOW_HEADERS
         return res
 
     # 2. Request size cap (abuse hardening — reject before parsing).
@@ -2099,6 +2166,16 @@ def mcp_endpoint():
 
     accept_header = request.headers.get('Accept', '')
 
+    # A Streamable HTTP client (it sends MCP-Protocol-Version) may GET the
+    # endpoint to open a server-to-client stream. This server never pushes
+    # messages, so per the spec it answers 405 and the client carries on with
+    # POST. Clients of the older HTTP+SSE transport send no such header and
+    # still get the compatibility handshake below.
+    if (request.method == 'GET' and request.path == '/api/mcp' and 'text/event-stream' in accept_header
+            and request.headers.get(PROTOCOL_VERSION_HEADER)):
+        return _mcp_json({"error": "This server does not open a server-to-client stream; POST JSON-RPC requests instead."},
+                         405, {'Allow': 'POST, OPTIONS'})
+
     # 3. Handle Claude.ai Remote MCP / SSE Stream Handshake (GET with text/event-stream)
     if request.method == 'GET' and ('text/event-stream' in accept_header or request.path.endswith('/sse') or request.args.get('transport') == 'sse'):
         session_id = str(uuid.uuid4())
@@ -2125,8 +2202,9 @@ def mcp_endpoint():
         res = jsonify({
             'status': 'active',
             'server': 'kprsnt-all-in-one-mcp',
-            'version': '3.0.0',
-            'protocol': 'MCP 2024-11-05 (JSON-RPC 2.0)',
+            'version': '3.1.0',
+            'protocol': f'MCP {LATEST_PROTOCOL_VERSION} (JSON-RPC 2.0); also negotiates {", ".join(SUPPORTED_PROTOCOL_VERSIONS[1:])}',
+            'protocol_versions': list(SUPPORTED_PROTOCOL_VERSIONS),
             'description': 'All-In-One Model Context Protocol (MCP) Server for kprsnt.in: My Site, My Data & AI Eco',
             'endpoint': 'https://kprsnt.in/api/mcp',
             'recommended_transport': 'streamable-http (POST JSON-RPC 2.0 to /api/mcp)',
@@ -2136,6 +2214,7 @@ def mcp_endpoint():
             'messages_endpoint': 'https://kprsnt.in/api/mcp/messages',
             'tools_count': len(MCP_TOOLS),
             'tools': [t['name'] for t in MCP_TOOLS],
+            'write_tools': sorted(WRITE_TOOL_NAMES),
             'categories': ['My Site', 'My Data', 'AI Eco'],
             'documentation': 'https://kprsnt.in/mcp'
         })
@@ -2143,6 +2222,9 @@ def mcp_endpoint():
         return res
 
     # 5. Handle POST queries (JSON-RPC 2.0)
+    blocked = _mcp_pre_dispatch(req_body)
+    if blocked is not None:
+        return blocked
     try:
         req_body = req_body or {}
         if "jsonrpc" in req_body or "method" in req_body:
@@ -2165,7 +2247,8 @@ def mcp_endpoint():
         }
 
     if response is None:
-        res = Response('', status=204)
+        # Notifications get 202 Accepted with no body (Streamable HTTP).
+        res = Response('', status=202)
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res
 
@@ -2181,7 +2264,7 @@ def mcp_messages_endpoint():
         res = jsonify({'status': 'ok'})
         res.headers['Access-Control-Allow-Origin'] = '*'
         res.headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
-        res.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, x-api-key, mcp-session-id, Accept'
+        res.headers['Access-Control-Allow-Headers'] = _MCP_ALLOW_HEADERS
         return res
 
     # Same guards as /api/mcp: this route runs the identical dispatcher, so
@@ -2201,8 +2284,11 @@ def mcp_messages_endpoint():
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res
 
+    req_body = request.get_json(force=True, silent=True) or {}
+    blocked = _mcp_pre_dispatch(req_body)
+    if blocked is not None:
+        return blocked
     try:
-        req_body = request.get_json(force=True, silent=True) or {}
         response = process_mcp_request(req_body)
     except Exception as e:
         logging.error(f"MCP Message Error: {e}")
@@ -2213,7 +2299,8 @@ def mcp_messages_endpoint():
         }
 
     if response is None:
-        res = Response('', status=204)
+        # Notifications get 202 Accepted with no body (Streamable HTTP).
+        res = Response('', status=202)
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res
 
@@ -2398,6 +2485,11 @@ def api_interview():
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res, 200
 
+    if body_exceeds_limit(request, MAX_CHAT_BODY_BYTES):
+        res = jsonify({"error": "Request body too large."})
+        res.headers['Access-Control-Allow-Origin'] = '*'
+        return res, 413
+
     client_ip = get_client_ip(request)
     allowed, retry_after = _bot_limiter.check(f"interview:{client_ip}")
     if not allowed:
@@ -2429,6 +2521,7 @@ def api_interview():
         message = message[:4000]
         raw_response = get_ai_response(message) if get_ai_response else "Service temporarily unavailable."
         ai_response = raw_response.replace('**', '').replace('*', '')
+        _notify_owner('interview bot (/api/interview)', message, ai_response, request.headers)
 
         res = jsonify({"response": ai_response})
         res.headers['Access-Control-Allow-Origin'] = '*'
@@ -2460,6 +2553,11 @@ def api_chat_agent():
         })
         res.headers['Access-Control-Allow-Origin'] = '*'
         return res, 200
+
+    if body_exceeds_limit(request, MAX_CHAT_BODY_BYTES):
+        res = jsonify({"error": "Request body too large."})
+        res.headers['Access-Control-Allow-Origin'] = '*'
+        return res, 413
 
     client_ip = get_client_ip(request)
     allowed, retry_after = _bot_limiter.check(f"chat:{client_ip}")
@@ -2498,7 +2596,15 @@ def api_chat_agent():
             return res, 400
 
         message = message[:4000]
-        ai_response = get_ai_response(message, agent_type="chat", history=history) if get_ai_response else "Service temporarily unavailable."
+        # Put the passages that match this question at the top of the prompt,
+        # ahead of the full static portfolio context the bot already gets.
+        try:
+            hits, _mode = rag_retrieve(message[:500], top_k=4)
+            relevant = rag_format_context(hits) if hits else ""
+        except Exception:
+            relevant = ""
+        ai_response = get_ai_response(message, agent_type="chat", history=history, relevant_context=relevant) if get_ai_response else "Service temporarily unavailable."
+        _notify_owner('site chat (/api/chat_agent)', message, ai_response, request.headers)
 
         res = jsonify({"response": ai_response, "answer": ai_response})
         res.headers['Access-Control-Allow-Origin'] = '*'

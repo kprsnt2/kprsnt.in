@@ -127,7 +127,7 @@ def test_homepage_analytical_and_ai_positioning(client):
     assert response.status_code == 200
     html = response.data.decode("utf-8")
     assert "INTERACTIVE SYSTEM ATLAS" in html
-    assert "GCP Cloud Run (asia-south1)" in html
+    assert "GCP Cloud Run (europe-west1)" in html
     assert "18-Sector Automated ETL" in html
     assert "rAsh Score" in html
     assert "cmdPaletteBackdrop" in html
@@ -177,11 +177,34 @@ def test_every_case_study_renders(client):
 def test_blog_lists_articles_not_agent_logs(client):
     html = client.get("/blog").data.decode("utf-8")
     assert "/blog/BLOG_MODEL_VS_CLI" in html
+    assert "/blog/2026-12-16-prash-agents-local-multi-agent-hub" in html
+    # Both blog_inputs/ and blog_data/ show on /blog.
+    assert "/blog/cricket-group-stage-cwct20" in html
+    assert "/blog/manipulating-llm-recommendations-brand-influence" in html
+    # AI Eco dev logs stay completely off /blog (only the footer link remains).
     assert "/blog/github-activity-" not in html
     assert "/aie/blog/github-activity-" not in html
+    assert "agent dev log archive" not in html
     # Unlisted posts stay reachable by URL.
     assert 'href="/blog/sample"' not in html
     assert client.get("/blog/sample").status_code == 200
+
+
+def test_feed_and_api_exclude_ai_eco_by_default(client):
+    feed = client.get("/feed.xml").data.decode("utf-8")
+    assert "/blog/BLOG_MODEL_VS_CLI" in feed
+    assert "/blog/cricket-group-stage-cwct20" in feed
+    assert "/aie/blog/github-activity-" not in feed
+
+    default_api = client.get("/api/blogs").get_json()
+    slugs = {b["slug"] for b in default_api["blogs"]}
+    assert "BLOG_MODEL_VS_CLI" in slugs
+    assert "cricket-group-stage-cwct20" in slugs
+    assert not any(b["is_aie"] for b in default_api["blogs"])
+
+    with_aie = client.get("/api/blogs?include_aie=true").get_json()
+    aie_items = [b for b in with_aie["blogs"] if b["is_aie"]]
+    assert aie_items and aie_items[0]["url"].startswith("https://kprsnt.in/aie/blog/")
 
 
 def test_agent_log_has_one_url(client):
@@ -277,7 +300,8 @@ def test_bots_reply_over_http_and_never_send_email(client, monkeypatch):
             body = response.get_json()
             assert body["response"] == "hello"
             assert "email_sent" not in body and "from" not in body
-    assert all(set(k) <= {"agent_type", "history"} for k in calls)
+    # relevant_context is retrieved portfolio text (api/services/rag.py), not an email field.
+    assert all(set(k) <= {"agent_type", "history", "relevant_context"} for k in calls)
 
     for removed in ("send_reply_email", "notify_owner", "send_resume_to_user", "RESUME_TOOL"):
         assert not hasattr(bot_utils, removed), removed

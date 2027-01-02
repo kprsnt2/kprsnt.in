@@ -276,7 +276,7 @@ def test_mcp_handshake_burst_all_succeeds(client, prod_config_limiter):
     assert r1.status_code == 200
 
     r2 = client.post("/api/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"})
-    assert r2.status_code in (200, 204)
+    assert r2.status_code in (200, 202, 204)  # 202 Accepted is what Streamable HTTP specifies
 
     r3 = client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert r3.status_code == 200
@@ -362,7 +362,7 @@ def test_jsonrpc_invalid_method_and_params():
 def test_jsonrpc_notifications_ok():
     import api.ai_eco_mcp as eco
 
-    # JSON-RPC 2.0: notifications must NOT be answered -> None (route maps to 204)
+    # JSON-RPC 2.0: notifications must NOT be answered -> None (route maps to 202 Accepted)
     resp = eco.process_mcp_request({"jsonrpc": "2.0", "method": "notifications/initialized"})
     assert resp is None or "error" not in resp
 

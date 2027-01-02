@@ -1,0 +1,39 @@
+{
+  "checked_at": "2027-01-02T04:51:47.674186",
+  "providers": {
+    "openai": {
+      "status": "checked",
+      "configured": [
+        "gpt-5.4-mini",
+        "text-embedding-3-small"
+      ],
+      "not_listed": []
+    },
+    "gemini": {
+      "status": "HTTP 403"
+    },
+    "nvidia": {
+      "status": "checked",
+      "configured": [
+        "minimaxai/minimax-m3.1-flash",
+        "z-ai/glm-5.3-flash",
+        "moonshotai/kimi-k3.1-pro",
+        "nvidia/nv-embedqa-mistral-7b-v2"
+      ],
+      "not_listed": []
+    },
+    "groq": {
+      "status": "checked",
+      "configured": [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b"
+      ],
+      "not_listed": []
+    }
+  },
+  "missing": [],
+  "checked": 9,
+  "found": 9,
+  "served_pct": 100.0
+}

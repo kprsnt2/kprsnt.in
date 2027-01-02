@@ -1,6 +1,7 @@
 """
 All-In-One Model Context Protocol (MCP) Server for kprsnt.in: My Site, My Data & AI Eco.
-Compliant with Model Context Protocol (MCP) JSON-RPC 2.0 (spec 2024-11-05).
+Speaks Model Context Protocol (MCP) JSON-RPC 2.0 and negotiates the spec
+version with each client (2024-11-05 up to 2025-11-25, see api/mcp_protocol.py).
 Compatible with Claude Desktop, Cursor, Antigravity, and remote SSE / HTTP clients.
 """
 
@@ -10,6 +11,15 @@ import logging
 from typing import Dict, Any, List
 from datetime import datetime
 from pathlib import Path
+
+try:
+    from api.mcp_protocol import (
+        LATEST_PROTOCOL_VERSION, negotiate_protocol_version, tool_result, with_tool_metadata,
+    )
+except ImportError:
+    from mcp_protocol import (
+        LATEST_PROTOCOL_VERSION, negotiate_protocol_version, tool_result, with_tool_metadata,
+    )
 
 # Paths
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -351,8 +361,38 @@ MCP_TOOLS = [
                 }
             }
         }
+    },
+    # ── 4. WRITE TOOL ──
+    {
+        "name": "send_message_to_prashanth",
+        "title": "Send a message to Prashanth",
+        "description": "Sends Prashanth an email with your message, for example a hiring enquiry, freelance work, a collaboration idea or feedback. He replies personally to the email address you give. Use it only when the person you are helping asks to contact him, and confirm the message with them before sending. Limited to a few messages per hour per caller.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Full name of the person sending the message"},
+                "email": {"type": "string", "description": "Email address Prashanth should reply to"},
+                "company": {"type": "string", "description": "Company or organisation (optional)"},
+                "topic": {
+                    "type": "string",
+                    "enum": ["hiring", "freelance", "collaboration", "speaking", "feedback", "other"],
+                    "description": "What the message is about (default: 'other')"
+                },
+                "message": {"type": "string", "description": "The message itself, 20 to 3000 characters"}
+            },
+            "required": ["name", "email", "message"]
+        }
     }
 ]
+
+# Newer MCP clients read a title and behaviour hints for each tool. Every tool
+# only reads public data except the contact tool, which sends an email.
+WRITE_TOOL_NAMES = {"send_message_to_prashanth"}
+MCP_TOOLS = with_tool_metadata(MCP_TOOLS, annotations={
+    "send_message_to_prashanth": {
+        "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True,
+    },
+})
 TOOLS = MCP_TOOLS
 
 # ═══════════════════════════════════════════════════════════════
@@ -647,7 +687,7 @@ def handle_site_overview(args: Dict[str, Any]) -> Dict[str, Any]:
             "Live Interactive Data Plotter & Job Market Analytics",
             "Interactive Terminal CLI with instant keyboard shortcuts"
         ],
-        "active_protocol": "MCP 2024-11-05 (JSON-RPC 2.0 & SSE)"
+        "active_protocol": f"MCP {LATEST_PROTOCOL_VERSION} (JSON-RPC 2.0, Streamable HTTP; older versions negotiated)"
     }
 
 
@@ -741,7 +781,7 @@ def handle_my_skills(args: Dict[str, Any]) -> Dict[str, Any]:
     skills_map = {
         "agents": [
             {"skill": "Autonomous Multi-Agent Swarms", "details": "Orchestrated 10-agent concurrent pipeline executing daily via GitHub Actions"},
-            {"skill": "Model Context Protocol (MCP)", "details": "Full JSON-RPC 2.0 & SSE implementation compliant with 2024-11-05 spec"},
+            {"skill": "Model Context Protocol (MCP)", "details": "Hand-written JSON-RPC 2.0 server with spec version negotiation, tool annotations, structured tool output and a rate-limited write tool"},
             {"skill": "Tool Calling & Function Execution", "details": "Dynamic schema validation, parameter mapping, and non-blocking retry policies"},
             {"skill": "Agentic Sandboxing & MicroVMs", "details": "Embedded preview iframes and sub-second containerized daemon startups"}
         ],
@@ -1584,8 +1624,27 @@ def handle_prompt_get(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
 # JSON-RPC 2.0 PROTOCOL ENGINE & ROUTER
 # ═══════════════════════════════════════════════════════════════
 
+def handle_send_message(args: Dict[str, Any]) -> Dict[str, Any]:
+    """Email Prashanth a visitor's message (the server's one write tool)."""
+    try:
+        from api.services.contact import validate_contact, take_daily_slot, release_daily_slot
+        from api.services.notify import notify_contact_request
+    except ImportError:
+        from services.contact import validate_contact, take_daily_slot, release_daily_slot
+        from services.notify import notify_contact_request
+    contact, error = validate_contact(args)
+    if error:
+        return {"sent": False, "error": error}
+    if not take_daily_slot():
+        return {"sent": False, "error": "Too many messages today. Please email interview@kprsnt.in instead."}
+    if not notify_contact_request(contact):
+        release_daily_slot()
+        return {"sent": False, "error": "The message could not be delivered right now. Please email interview@kprsnt.in instead."}
+    return {"sent": True, "message": f"Thanks {contact['name']}, your message was sent. Prashanth will reply to {contact['email']}."}
+
+
 def process_mcp_request(req_body: Dict[str, Any]):
-    """Universal MCP Processor compliant with Model Context Protocol 2024-11-05 spec."""
+    """MCP JSON-RPC 2.0 dispatcher. Negotiates the protocol version on initialize."""
     if not isinstance(req_body, dict):
         return {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error: Invalid JSON payload."}}
 
@@ -1610,11 +1669,12 @@ def process_mcp_request(req_body: Dict[str, Any]):
 
     # 1. MCP Initialization Handshake
     if method == "initialize":
+        requested = params.get("protocolVersion") if isinstance(params, dict) else None
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "protocolVersion": "2024-11-05",
+                "protocolVersion": negotiate_protocol_version(requested),
                 "capabilities": {
                     "tools": {"listChanged": False},
                     "resources": {"subscribe": False, "listChanged": False},
@@ -1622,7 +1682,8 @@ def process_mcp_request(req_body: Dict[str, Any]):
                 },
                 "serverInfo": {
                     "name": "kprsnt-all-in-one-mcp",
-                    "version": "3.0.0",
+                    "title": "Prashanth's site, data and AI Eco",
+                    "version": "3.1.0",
                     "description": "Prashanth's All-In-One Model Context Protocol (MCP) Server: My Site, My Data & AI Eco"
                 }
             }
@@ -1686,23 +1747,15 @@ def process_mcp_request(req_body: Dict[str, Any]):
             "get_case_study": handle_get_project_case_study,          # Alias
             "get_hiring_evidence": handle_get_hiring_evidence,
             "get_production_proof": handle_get_hiring_evidence,       # Alias
+            # Write tool: emails Prashanth
+            "send_message_to_prashanth": handle_send_message,
+            "contact_prashanth": handle_send_message,                 # Alias
         }
         if tool_name in handlers:
             try:
                 tool_res = handlers[tool_name](args)
-                return {
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": json.dumps(tool_res, indent=2)
-                            }
-                        ],
-                        "isError": False
-                    }
-                }
+                failed = isinstance(tool_res, dict) and tool_res.get("sent") is False
+                return {"jsonrpc": "2.0", "id": req_id, "result": tool_result(tool_res, is_error=failed)}
             except Exception as ex:
                 logging.error(f"Error executing MCP tool '{tool_name}': {ex}")
                 return {
@@ -1717,7 +1770,7 @@ def process_mcp_request(req_body: Dict[str, Any]):
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
-                "error": {"code": -32601, "message": f"Tool '{tool_name}' not found. Available: {list(handlers.keys())}"}
+                "error": {"code": -32602, "message": f"Unknown tool '{tool_name}'. Available: {list(handlers.keys())}"}
             }
 
     # 6. Resources Discovery & Reading
@@ -1746,7 +1799,7 @@ def process_mcp_request(req_body: Dict[str, Any]):
     return {
         "jsonrpc": "2.0",
         "id": req_id,
-        "error": {"code": -32600, "message": f"Unsupported method '{method}'."}
+        "error": {"code": -32601, "message": f"Method not found: '{method}'."}
     }
 
 
